@@ -1,6 +1,8 @@
 """Choose the extractor and give its failures a reason the user can act on."""
 
 import logging
+import unicodedata
+from dataclasses import replace
 
 from app.documents.blocks import ExtractedDocument
 from app.documents.errors import DocumentError
@@ -28,4 +30,6 @@ def extract(extension: str, data: bytes) -> ExtractedDocument:
         raise DocumentError("corrupt", "The file is damaged and cannot be read") from error
     if not document.text.strip():
         raise DocumentError("no_text", "The document has no text (is it a scan?)")
-    return document
+    # PDFs and macOS often write «ó» as two characters, and then it is a different word
+    composed = [replace(b, text=unicodedata.normalize("NFC", b.text)) for b in document.blocks]
+    return replace(document, blocks=composed)

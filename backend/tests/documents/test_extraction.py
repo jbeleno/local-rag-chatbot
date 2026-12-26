@@ -88,3 +88,8 @@ def test_an_unreadable_file_says_why(extension, data, code):
     with pytest.raises(DocumentError) as error:
         extract(extension, data)
     assert error.value.code == code
+
+
+def test_accents_written_in_two_characters_are_joined():
+    document = extract("txt", "El co\u0301digo de la caja".encode())
+    assert document.blocks[0].text == "El código de la caja"

@@ -54,6 +54,7 @@ def test_a_zip_bomb_is_rejected_without_unpacking_it(monkeypatch):
         ("a\x00b\n.txt", "ab.txt"),
         ("factura\u202efdp.txt", "facturafdp.txt"),
         ("x" * 300 + ".pdf", "x" * 196 + ".pdf"),
+        ("poli\u0301tica.md", "política.md"),
         (None, ""),
     ],
 )

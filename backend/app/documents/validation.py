@@ -2,6 +2,7 @@
 
 import io
 import re
+import unicodedata
 import zipfile
 from pathlib import PurePosixPath
 
@@ -14,7 +15,8 @@ _MAX_NAME = 200
 
 def clean_filename(filename: str | None) -> str:
     """Only for display: files on disk are named after their id."""
-    name = PurePosixPath((filename or "").replace("\\", "/")).name
+    name = unicodedata.normalize("NFC", filename or "").replace("\\", "/")
+    name = PurePosixPath(name).name
     name = re.sub(r'[<>:"|?*\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e]', "", name).strip()
     suffix = PurePosixPath(name).suffix
     return name if len(name) <= _MAX_NAME else name[: _MAX_NAME - len(suffix)] + suffix
