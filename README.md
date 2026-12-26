@@ -2,18 +2,17 @@
 
 [![CI](https://github.com/jbeleno/local-rag-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/local-rag-chatbot/actions/workflows/ci.yml)
 
-Chatbot **RAG** que responde preguntas sobre tus propios documentos (PDF, TXT, DOCX) con un LLM local en **Ollama**, embeddings de **Sentence-Transformers** y **ChromaDB**. Sin APIs de pago: solo el modo híbrido, opcional, envía tu pregunta a un buscador web.
+Pregunta a tus propios documentos (PDF, Word, Markdown y texto) con un modelo local en **Ollama**. Cada respuesta enlaza con la frase del documento de donde sale, y cuando el dato no está, lo dice. Sin APIs de pago ni cuentas: solo el modo «Documentos y web», opcional, envía tu pregunta a un buscador.
 
 ## Qué hace
 
-- **Dos modos**: solo documentos, o híbrido (documentos + búsqueda web con `ddgs`, un metabuscador que consulta DuckDuckGo y otros).
-- **Reranking con cross-encoder** de los fragmentos recuperados (modo documentos).
-- **Expansión de consultas** con un diccionario corto de sinónimos en español, de 11 entradas (modo documentos).
-- **Caché en dos capas**: LRU para los embeddings de las consultas y TTL para las respuestas a un prompt idéntico.
-- **5 estrategias de chunking**: `recursive`, `paragraphs`, `characters`, `tokens` (aproximados) y `adaptive`, que elige según el tipo de archivo.
-- **Memoria conversacional** por sesión en SQLite o PostgreSQL.
-- **Ingesta en segundo plano**.
-- Interfaz en español e inglés; la respuesta sigue el idioma de la pregunta.
+- **Citas que se abren en su sitio**: el número de la respuesta abre el documento en la frase citada, con su página si es un PDF.
+- **«No está en tus documentos»**: si nada se parece a la pregunta, responde sin llamar al modelo. También avisa de las cifras de la respuesta que no aparecen en ninguna fuente.
+- **Respuesta palabra a palabra**, que se puede parar; lo escrito se guarda.
+- **Búsqueda híbrida**: vectores multilingües (español, inglés y mezcla de ambos), BM25 para códigos y nombres exactos, y reordenado con un cross-encoder.
+- **Versiones**: subir otra vez un archivo con el mismo nombre crea una versión nueva y solo recalcula lo que cambió.
+- **Borrar borra**: archivo, texto y vectores.
+- Chats guardados en SQLite o PostgreSQL, interfaz en español e inglés, tema claro y oscuro, teclado y móvil.
 
 ## Instalación
 
@@ -21,34 +20,20 @@ Chatbot **RAG** que responde preguntas sobre tus propios documentos (PDF, TXT, D
 
 - [uv](https://docs.astral.sh/uv/) 0.11 o superior (instala Python 3.13 si no lo tienes).
 - [Ollama](https://ollama.com/download).
-- Linux, Windows o macOS 14+ con Apple Silicon (PyTorch ya no publica paquetes para Mac Intel).
-- Con `qwen2.5:7b`: 16 GB de RAM recomendados y unos 5 GB de disco para el modelo. Con menos RAM, usa un modelo pequeño.
-- Internet la primera vez: dependencias, el modelo de Ollama y los dos modelos de Hugging Face (embeddings y reranker).
+- Con `qwen2.5:7b`: 16 GB de RAM recomendados y unos 5 GB de disco para el modelo. Con menos, usa uno pequeño.
+- Internet la primera vez: dependencias, el modelo de Ollama y los dos modelos de búsqueda de Hugging Face (250 MB en ARM, como los Mac con Apple Silicon; 600 MB en x86).
 
-### 1. Clonar
+### 1. Clonar y descargar el modelo
 
 ```bash
 git clone https://github.com/jbeleno/local-rag-chatbot.git
 cd local-rag-chatbot
-```
-
-### 2. Descargar el modelo
-
-```bash
 ollama pull qwen2.5:7b
 ```
 
-Si Ollama no está ya corriendo, déjalo en otra terminal con `ollama serve`.
+Si Ollama no está ya abierto, déjalo en otra terminal con `ollama serve`.
 
-### 3. Configurar (opcional)
-
-```bash
-cp .env.example .env
-```
-
-Los valores por defecto funcionan. Para otro modelo, cambia `LLM_MODEL` (por ejemplo `qwen2.5:0.5b`, ~400 MB, sirve para probar pero responde peor).
-
-### 4. Arrancar el backend
+### 2. Arrancar
 
 ```bash
 cd backend
@@ -56,24 +41,15 @@ uv sync
 uv run uvicorn app.main:app
 ```
 
-API en <http://localhost:8000>, documentación interactiva en <http://localhost:8000/docs>.
+Abre <http://localhost:8000>, sube un documento y pregunta. La documentación de la API está en <http://localhost:8000/docs>.
 
-### 5. Arrancar el frontend
+### 3. Configurar (opcional)
 
-En otra terminal, desde la raíz del repo:
+Los valores por defecto funcionan. Para cambiarlos, `cp .env.example .env` en la raíz. Con poca memoria, `LLM_MODEL=qwen2.5:1.5b` (1 GB) es el más pequeño que responde bien; `qwen2.5:0.5b` solo sirve para ver que arranca.
 
-```bash
-python3 -m http.server 3000 --directory frontend
-```
-
-Abre <http://localhost:3000>.
-
-### 6. Comprobar que funciona
-
-Sube un documento (PDF, TXT o DOCX) desde la interfaz y pregunta por algo que contenga. O, desde la raíz del repo:
+### Probar sin interfaz
 
 ```bash
-curl http://localhost:8000/health
 printf 'El código de la puerta del laboratorio es 4815.\n' > prueba.txt
 curl -F "file=@prueba.txt" http://localhost:8000/api/documents/upload
 curl http://localhost:8000/api/documents/list
@@ -83,137 +59,87 @@ curl -H "Content-Type: application/json" \
 rm prueba.txt
 ```
 
-La subida responde `processing`; el documento aparece en la lista cuando termina (la primera vez tarda más porque descarga los modelos). La respuesta trae `answer`, `sources` (ids de documento) y `relevant_chunks`.
+La subida responde `processing`; en la lista, `status` pasa a `ready` cuando se puede preguntar.
 
-`/health` solo confirma que la API está arriba; no comprueba Ollama.
+### Venir de la versión 1
+
+`git pull`, `uv sync` y arrancar. Los chats se conservan y los documentos se vuelven a leer solos, con los modelos nuevos. Si había dos con el mismo nombre, quedan como versiones de uno. Cuando los veas todos en la lista, borra `data/chroma_db`: ya no se usa y guarda texto de tus documentos. Ya no hace falta arrancar el frontend aparte.
 
 ### Problemas típicos
 
+La interfaz avisa si Ollama no está abierto o falta el modelo, con el comando que lo arregla.
+
 | Síntoma | Causa y arreglo |
 |---|---|
-| La pregunta devuelve 500 con `Failed to connect to Ollama` | Ollama no está corriendo (`ollama serve`) o `OLLAMA_BASE_URL` apunta a otro sitio. |
-| 500 con `model ... not found` | Falta `ollama pull <LLM_MODEL>`. |
-| El puerto 8000 o 3000 está ocupado | Usa `--port` en uvicorn u otro puerto en `http.server`. Si cambias el del backend, actualiza las dos URLs `localhost:8000` de `frontend/script.js`. |
-| El documento subido no aparece | El procesamiento falló (por ejemplo, un PDF escaneado sin texto): mira el log del backend. |
-| Responde "no tengo esa información" a algo que sí está | El modelo de embeddings por defecto está entrenado en inglés. Para documentos en español prueba `EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2` y vuelve a subirlos en una colección nueva (borra `data/chroma_db`). |
+| El puerto 8000 está ocupado | `uv run uvicorn app.main:app --port 8010` |
+| `403` al abrirlo desde otro dispositivo | Arranca con `--host 0.0.0.0` y añade el nombre o la IP a `ALLOWED_HOSTS`. No hay cuentas: quien llegue lo verá todo. |
+| «No tiene texto. ¿Es un escaneo?» | El PDF son imágenes. Pásale antes un OCR. |
+| Dice que no está algo que sí está | Mira «Lo más parecido que hay», debajo de la respuesta. Si el dato aparece ahí, el modelo es pequeño: prueba uno mayor. |
 
-## Arquitectura
+## Cuánto acierta
 
+`evals/` tiene 12 documentos ficticios y 100 preguntas en español e inglés: literales, con otras palabras, por código, sin tildes, de seguimiento, con el documento en un idioma y la pregunta en otro, y 24 sin respuesta. La mitad sirve para ajustar y la otra mitad para comprobar.
+
+| Con la mitad de comprobar | Resultado |
+|---|---|
+| El fragmento correcto sale el primero | 32 de 38 |
+| Está entre los cinco que lee el modelo | 37 de 38 |
+| La respuesta da el dato (`qwen2.5:1.5b`) | 34 de 38 |
+| Cita el fragmento correcto | 31 de 38 |
+| Dice que no está cuando no está | 10 de 12 |
+| Dice que no está y sí estaba | 1 de 38 |
+
+Con `qwen2.5:7b` no está medido. Los documentos son cortos y limpios: con los tuyos puede acertar menos. Un documento con órdenes ocultas para el modelo consiguió que las siguiera en 1 de los 24 intentos de `evals/injections.json`.
+
+```bash
+uv run python -m evals search              # solo búsqueda, sin Ollama
+uv run python -m evals answers             # respuestas, con tu LLM_MODEL
+uv run python -m evals injections          # documentos con órdenes ocultas
 ```
-                 ┌──────────────────┐
-                 │  Frontend (HTML) │
-                 │  i18n EN/ES      │
-                 └────────┬─────────┘
-                          │ HTTP
-                          ▼
-┌──────────────────────────────────────────────────┐
-│                  FastAPI                         │
-│  /api/documents/upload   /api/chat/query         │
-└────────┬───────────────────────────┬─────────────┘
-         │                           │
-         ▼                           ▼
-┌──────────────────┐         ┌────────────────────┐
-│ DocumentProcessor│         │   ChatService      │
-│ - extract text   │         │ - mode selection   │
-│ - chunk          │         │ - memory load      │
-│   (5 strategies) │         └────────┬───────────┘
-└────────┬─────────┘                  │
-         ▼                            ▼
-┌──────────────────┐         ┌────────────────────┐
-│   Embeddings     │◀────────│  QueryExpansion    │
-│   (sbert local)  │         │  (synonyms)        │
-└────────┬─────────┘         └────────┬───────────┘
-         ▼                            ▼
-┌──────────────────┐         ┌────────────────────┐
-│   ChromaDB       │────────▶│   Reranker         │
-│   (persistent)   │         │  (cross-encoder)   │
-└──────────────────┘         └────────┬───────────┘
-                                      │
-                                      ▼
-                             ┌────────────────────┐
-                             │  Ollama LLM        │
-                             │  (local inference) │
-                             └────────┬───────────┘
-                                      │
-                                      ▼
-                             ┌────────────────────┐
-                             │  Memory store      │
-                             │  PG or SQLite      │
-                             └────────────────────┘
-```
-
-### Cómo responde una pregunta (modo documentos)
-
-1. Expande la pregunta con sinónimos.
-2. Calcula el embedding (o lo toma de la caché).
-3. Recupera de ChromaDB `2 × TOP_K_RESULTS` candidatos.
-4. El cross-encoder los reordena y se queda con `RERANKING_TOP_K`.
-5. Arma el prompt con el contexto y, en `/api/chat/message`, el historial de la sesión.
-6. Genera con Ollama (o devuelve la respuesta cacheada de ese mismo prompt).
-
-El modo híbrido no expande ni reordena: recupera `TOP_K_RESULTS` fragmentos, descarta los que superan `RELEVANCE_THRESHOLD` y, si la pregunta parece necesitar datos actuales, añade resultados web.
 
 ## API
 
 | Método | Ruta | Para qué |
 |---|---|---|
-| POST | `/api/documents/upload` | Subir PDF, TXT o DOCX (`.doc` se rechaza) |
-| GET | `/api/documents/list` | Listar documentos |
-| DELETE | `/api/documents/{document_id}` | Borrar un documento y sus fragmentos |
-| POST | `/api/chat/message` | Preguntar con memoria de sesión (`mode`: `docs` o `hybrid`) |
-| POST | `/api/chat/query`, `/api/chat/query-docs` | Preguntar a los documentos, sin memoria |
-| POST | `/api/chat/query-hybrid` | Documentos + web, sin memoria |
-| GET / DELETE | `/api/chat/history/{session_id}` | Ver o borrar el historial |
-| GET | `/api/chat/sessions` | Listar sesiones |
-| DELETE | `/api/chat/sessions/cleanup-empty` | Borrar sesiones vacías |
-| GET | `/health` | Estado de la API |
+| POST | `/api/documents/upload` | Subir PDF, DOCX, MD o TXT |
+| GET | `/api/documents/list` | Documentos, con su estado y versión |
+| GET | `/api/documents/{id}` | Un documento |
+| GET | `/api/documents/{id}/text` | Su texto por fragmentos (`?version=`) |
+| GET | `/api/documents/{id}/file` | El archivo original (`?version=`) |
+| DELETE | `/api/documents/{id}` | Borrarlo con todas sus versiones |
+| POST | `/api/chat/message` | Preguntar en una conversación (`mode`: `docs` o `hybrid`) |
+| POST | `/api/chat/message/stream` | Lo mismo, según se escribe (SSE: `sources`, `token`, `done`, `error`) |
+| POST | `/api/chat/query`, `/api/chat/query-docs` | Preguntar sin guardar |
+| POST | `/api/chat/query-hybrid` | Documentos y web, sin guardar |
+| GET / DELETE | `/api/chat/history/{session_id}` | Ver o borrar una conversación |
+| GET | `/api/chat/sessions` | Conversaciones |
+| GET | `/health` | Estado del servidor y de Ollama |
 
-## Configuración
+Los errores llevan `error`, un código fijo, y `detail`, una explicación.
 
-Variables de entorno o `.env` en la raíz; la lista está en [`.env.example`](.env.example) y los valores por defecto en `backend/app/core/config.py`.
+## Desarrollo
 
-- `TOP_K_RESULTS` (4) y `RERANKING_TOP_K` (5): cuántos fragmentos se recuperan y cuántos sobreviven al reranking.
-- `RELEVANCE_THRESHOLD` (0.8): distancia máxima de ChromaDB (L2 al cuadrado) en modo híbrido; más bajo es más estricto.
-- `DATABASE_URL`: si empieza por `postgresql`, la memoria va a PostgreSQL. Las tablas se crean al arrancar.
-
-Los datos (vectores, documentos subidos, SQLite) quedan en `data/`.
-
-## Tests
-
-No necesitan Ollama ni descargan modelos: usan un LLM, embeddings, reranker y buscador simulados.
+La estructura, el modelo de datos y las decisiones están en [`docs/arquitectura.md`](docs/arquitectura.md).
 
 ```bash
 cd backend
-uv run ruff check .
-uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                                   # sin Ollama ni descargas
+node --test ../frontend                         # Node 22 o superior
 ```
 
-Para probar la memoria contra PostgreSQL, apunta a una base **desechable** (los tests borran sus tablas):
+Los tests de navegador necesitan Chromium:
+
+```bash
+uv run --group e2e playwright install chromium
+uv run --group e2e pytest --no-cov tests/e2e
+```
+
+Para pasar la suite contra PostgreSQL, apunta a una base **desechable** (los tests la vacían):
 
 ```bash
 TEST_DATABASE_URL=postgresql://usuario@localhost:5432/rag_test uv run pytest --no-cov
 ```
-
-## Estructura
-
-```
-backend/
-  app/
-    api/         rutas de documentos y chat
-    core/        configuración, base de datos, dependencias, validación
-    models/      esquemas Pydantic y modelos SQLAlchemy
-    services/    RAG, chunking, reranking, expansión, caché, memoria, búsqueda web
-  alembic/       migraciones
-  tests/
-frontend/        HTML, CSS y JS sin build
-.env.example
-```
-
-Stack: FastAPI, Ollama, ChromaDB, Sentence-Transformers, SQLAlchemy y `langchain-text-splitters` para el chunking.
-
-## Pendiente
-
-Streaming de respuestas, búsqueda híbrida BM25 + vectores, evaluación automática del RAG y Docker.
 
 ## Licencia
 
