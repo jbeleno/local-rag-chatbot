@@ -641,7 +641,7 @@ async function checkHealth() {
             const searchStatus = health.web_search.duckduckgo.status;
             if (searchStatus === 'available') {
                 document.getElementById('searchEngineStatus').style.display = 'flex';
-                document.getElementById('searchEngineText').textContent = 'DuckDuckGo';
+                document.getElementById('searchEngineText').textContent = 'ddgs';
             }
         }
         
