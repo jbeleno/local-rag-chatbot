@@ -2,18 +2,18 @@
 Service for managing memory and conversations using SQLAlchemy ORM.
 """
 import logging
-import json
-import re
 from contextlib import contextmanager
-from datetime import datetime
 from typing import Dict, List, Optional
-from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+
+from sqlalchemy import desc, func
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import SessionLocal, get_db
-from app.models.database_models import Session as SessionModel, Message as MessageModel
+from app.core.database import SessionLocal
+from app.models.database_models import Message as MessageModel
+from app.models.database_models import Session as SessionModel
+from app.models.database_models import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +146,7 @@ class MemoryService:
                 
                 # Update session timestamp
                 if session:
-                    session.updated_at = datetime.utcnow()
+                    session.updated_at = utcnow()
                 
                 # Commit everything together (session and message in the same transaction)
                 db.commit()
@@ -177,7 +177,7 @@ class MemoryService:
                 messages = db.query(MessageModel).filter(
                     MessageModel.session_id == session_id
                 ).order_by(
-                    desc(MessageModel.created_at)
+                    desc(MessageModel.created_at), desc(MessageModel.id)
                 ).limit(limit).all()
                 
                 # Convert to list of dictionaries (reverse order to have chronological)

@@ -1,10 +1,11 @@
 """
 Modelos de base de datos para documentos con soft deletes y versionado.
 """
-from sqlalchemy import Column, String, Integer, Text, DateTime, Boolean
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+from app.models.database_models import utcnow
 
 
 class Document(Base):
@@ -39,8 +40,7 @@ class Document(Base):
     
     def soft_delete(self):
         """Marcar documento como eliminado (soft delete)."""
-        from datetime import datetime
-        self.deleted_at = datetime.utcnow()
+        self.deleted_at = utcnow()
         self.is_deleted = True
     
     def restore(self):

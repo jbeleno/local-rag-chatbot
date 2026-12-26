@@ -1,12 +1,19 @@
 """
 Modelos de base de datos con SQLAlchemy.
 """
-from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey
+from datetime import datetime, timezone
+
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
-from sqlalchemy.types import JSON
 from sqlalchemy.sql import func
+from sqlalchemy.types import JSON
 
 from app.core.database import Base
+
+
+def utcnow() -> datetime:
+    """Naive UTC, the format already stored by SQLite."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Session(Base):
@@ -29,8 +36,7 @@ class Session(Base):
     
     def soft_delete(self):
         """Marcar sesión como eliminada (soft delete)."""
-        from datetime import datetime
-        self.deleted_at = datetime.utcnow()
+        self.deleted_at = utcnow()
     
     @property
     def is_deleted(self) -> bool:
@@ -67,8 +73,7 @@ class Message(Base):
     
     def soft_delete(self):
         """Marcar mensaje como eliminado (soft delete)."""
-        from datetime import datetime
-        self.deleted_at = datetime.utcnow()
+        self.deleted_at = utcnow()
     
     @property
     def is_deleted(self) -> bool:
