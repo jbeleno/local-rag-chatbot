@@ -12,10 +12,13 @@ from fastapi.staticfiles import StaticFiles
 from app.api import chat, documents, queries, system
 from app.api.errors import install_error_handlers
 from app.core.config import Settings
+from app.core.limits import BodyLimit
 from app.core.security import SameSiteOnly
 from app.services import Models, Services
 
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+# What a form adds around its file
+_FORM_OVERHEAD = 64 * 1024
 
 
 def create_app(settings: Settings | None = None, models: Models | None = None) -> FastAPI:
@@ -39,6 +42,7 @@ def create_app(settings: Settings | None = None, models: Models | None = None) -
         # Clients may post JSON without a Content-Type header
         strict_content_type=False,
     )
+    app.add_middleware(BodyLimit, max_bytes=settings.max_upload_bytes + _FORM_OVERHEAD)
     app.add_middleware(SameSiteOnly, allowed_hosts=settings.allowed_hosts)
     install_error_handlers(app)
     for router in (documents.router, chat.router, queries.router, system.router):

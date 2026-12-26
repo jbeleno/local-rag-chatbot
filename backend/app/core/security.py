@@ -39,7 +39,7 @@ class SameSiteOnly:
             return
         headers = Headers(scope=scope)
         if (reason := self._rejection(scope["method"], headers)) is not None:
-            response = JSONResponse({"error": "Forbidden", "detail": reason}, status_code=403)
+            response = JSONResponse({"error": "forbidden", "detail": reason}, status_code=403)
             await response(scope, receive, send)
             return
         is_page = not scope["path"].startswith(_WITHOUT_POLICY)

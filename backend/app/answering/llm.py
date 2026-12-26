@@ -35,6 +35,8 @@ class LanguageModel(Protocol):
 class OllamaModel:
     def __init__(self, settings: Settings):
         self._client = ollama.AsyncClient(host=settings.ollama_base_url)
+        # The interface asks often: a slow Ollama counts as unreachable
+        self._probe = ollama.AsyncClient(host=settings.ollama_base_url, timeout=2)
         self._url = settings.ollama_base_url
         self._model = settings.llm_model
         self._keep_alive = settings.llm_keep_alive
@@ -65,10 +67,8 @@ class OllamaModel:
             ) from error
 
     async def status(self) -> ModelStatus:
-        """Quick look for the interface: a slow Ollama counts as unreachable."""
-        client = ollama.AsyncClient(host=self._url, timeout=2)
         try:
-            await client.show(self._model)
+            await self._probe.show(self._model)
         except ollama.ResponseError as error:
             return "model_missing" if error.status_code == 404 else "unreachable"
         except (ConnectionError, httpx.HTTPError):

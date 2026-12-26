@@ -45,3 +45,18 @@ def test_only_the_pages_carry_the_content_policy(client):
     assert "script-src 'self'" in policy
     assert "unsafe" not in policy
     assert "content-security-policy" not in client.get("/docs").headers
+
+
+@pytest.mark.parametrize("declared", [True, False], ids=["content-length", "chunked"])
+def test_an_oversized_request_is_cut_before_it_is_read_whole(client, declared):
+    def body():
+        yield b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n'
+        for _ in range(64):
+            yield b"a" * 256 * 1024
+
+    headers = {"Content-Type": "multipart/form-data; boundary=x"}
+    if declared:
+        headers["Content-Length"] = str(16 * 1024 * 1024)
+    response = client.post("/api/documents/upload", content=body(), headers=headers)
+    assert (response.status_code, response.json()["error"]) == (413, "too_large")
+    assert client.app.state.services.library.summaries() == []

@@ -36,4 +36,5 @@ def test_json_without_content_type_is_accepted(client):
 
 @pytest.mark.parametrize("query", ["", "   "])
 def test_blank_questions_are_rejected(client, query):
-    assert client.post("/api/chat/query", json={"query": query}).status_code == 422
+    response = client.post("/api/chat/query", json={"query": query})
+    assert (response.status_code, response.json()["error"]) == (422, "invalid")

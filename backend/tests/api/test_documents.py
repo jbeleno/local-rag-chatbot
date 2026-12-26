@@ -79,7 +79,8 @@ def test_markdown_is_served_as_plain_text(client):
 
 @pytest.mark.parametrize("path", ["", "/text", "/file"])
 def test_unknown_documents(client, path):
-    assert client.get(f"/api/documents/nope{path}").status_code == 404
+    response = client.get(f"/api/documents/nope{path}")
+    assert (response.status_code, response.json()["error"]) == (404, "not_found")
 
 
 def test_delete_unknown_document(client):

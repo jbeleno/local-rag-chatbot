@@ -102,6 +102,37 @@ def test_deleting_a_document_asks_first(page):
     expect(page.locator("#documentList")).to_contain_text("Todavía no hay documentos")
 
 
+def test_deleting_the_open_document_closes_it(page):
+    page.set_viewport_size({"width": 1280, "height": 800})
+    upload_ready(page)
+    page.locator("#documentList .row-main").click()
+    expect(page.locator("#readerText")).to_contain_text("dos mensualidades")
+    page.locator("#documentList .row").hover()
+    page.get_by_role("button", name="Borrar contrato.md").click()
+    page.get_by_role("button", name="Borrar", exact=True).click()
+    expect(page.locator("#reader")).to_be_hidden()
+
+
+def test_checking_the_server_does_not_steal_the_keyboard(page):
+    button = page.get_by_role("button", name="Elegir archivos")
+    button.focus()
+    with page.expect_response("**/health"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(100)
+    expect(button).to_be_focused()
+
+
+def test_a_server_that_is_gone_is_said_and_not_taken_for_an_empty_library(page):
+    page.route("**/health", lambda route: route.abort())
+    page.route("**/api/**", lambda route: route.abort())
+    page.reload()
+    expect(page.locator("#banner")).to_contain_text("No hay conexión con el servidor")
+    expect(page.locator("#documentList")).to_have_text("Cargando…")
+    page.unroute_all()
+    expect(page.get_by_role("button", name="Elegir archivos")).to_be_visible(timeout=8000)
+    expect(page.locator("#banner")).to_be_hidden()
+
+
 def test_a_model_that_is_not_running_is_explained_and_can_be_retried(page, model):
     upload_ready(page)
     model.model_status = "unreachable"
