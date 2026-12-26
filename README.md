@@ -125,7 +125,7 @@ La estructura, el modelo de datos y las decisiones están en [`docs/arquitectura
 cd backend
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                                   # sin Ollama ni descargas
-node --test ../frontend                         # Node 22 o superior
+node --test ../frontend/tests/*.test.js         # Node 22 o superior
 ```
 
 Los tests de navegador necesitan Chromium:

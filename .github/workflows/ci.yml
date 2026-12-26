@@ -52,7 +52,10 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - run: node --test ../frontend
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test ../frontend/tests/*.test.js
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
