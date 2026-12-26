@@ -95,7 +95,7 @@ export class AnswerView {
   sourceList(title, items) {
     if (!items.length) return null;
     const list = el('ul', { role: 'list' }, items.map((item) => el('li', {}, item)));
-    return el('section', { class: 'sources' }, el('h3', {}, title), list);
+    return el('section', { class: 'sources' }, el('h2', {}, title), list);
   }
 
   open(citation, event) {

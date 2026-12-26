@@ -53,7 +53,7 @@ def test_what_is_not_in_the_documents_is_said(page, model):
     upload_ready(page)
     ask(page, "¿Quién ganó el mundial?")
     expect(page.locator(".answer-body")).to_have_text("No está en tus documentos.")
-    expect(page.locator(".answer .sources h3")).to_have_text("Lo más parecido que hay")
+    expect(page.locator(".answer .sources h2")).to_have_text("Lo más parecido que hay")
     assert model.calls == []
 
 
