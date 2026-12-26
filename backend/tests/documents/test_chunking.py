@@ -55,3 +55,25 @@ def test_every_part_of_a_table_repeats_its_header():
 def test_a_chunk_knows_the_pages_it_spans():
     [chunk] = chunk_blocks([paragraph("Uno.", page=2), paragraph("Dos.", page=3)], 800)
     assert (chunk.page, chunk.page_end) == (2, 3)
+
+
+def test_a_heading_with_nothing_below_is_text_of_its_section():
+    blocks = [
+        heading("Horario", 1),
+        paragraph("De nueve a dos."),
+        heading("Cerrado en agosto", 2),
+        heading("Precios", 1),
+        paragraph("Dos euros."),
+        heading("Niños gratis", 2),
+    ]
+    assert [(c.section, c.text) for c in chunk_blocks(blocks, 800)] == [
+        ("Horario", "De nueve a dos.\n\nCerrado en agosto"),
+        ("Precios", "Dos euros.\n\nNiños gratis"),
+    ]
+
+
+def test_a_document_made_of_headings_is_not_empty():
+    blocks = [heading("Aviso", 1), heading("Cerrado por obras", 1)]
+    assert [(c.section, c.text) for c in chunk_blocks(blocks, 800)] == [
+        ("", "Aviso\n\nCerrado por obras")
+    ]

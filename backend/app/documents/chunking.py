@@ -3,6 +3,8 @@
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import groupby
+from operator import itemgetter
 
 from app.documents.blocks import Block, BlockKind
 
@@ -29,8 +31,8 @@ class _Piece:
 def chunk_blocks(blocks: list[Block], max_chars: int) -> list[Chunk]:
     """Pack consecutive paragraphs of the same section up to ``max_chars``."""
     chunks: list[Chunk] = []
-    for section, pieces in _sections(blocks, max_chars):
-        for group in _pack(pieces, max_chars):
+    for section, parts in groupby(_sections(blocks, max_chars), key=itemgetter(0)):
+        for group in _pack([piece for _, pieces in parts for piece in pieces], max_chars):
             pages = [piece.page for piece in group if piece.page is not None]
             chunks.append(
                 Chunk(
@@ -45,25 +47,36 @@ def chunk_blocks(blocks: list[Block], max_chars: int) -> list[Chunk]:
 
 
 def _sections(blocks: list[Block], max_chars: int) -> Iterator[tuple[str, list[_Piece]]]:
-    """Yield each section with its heading path (``Manual › Limpieza``)."""
-    path: list[tuple[int, str]] = []
+    """Yield each section with its heading path (``Manual › Limpieza``).
+
+    A heading with nothing below is not a section: it is text of the one that contains it.
+    """
+    path: list[Block] = []
     pieces: list[_Piece] = []
     for block in blocks:
-        if block.kind is BlockKind.HEADING:
-            if pieces:
-                yield _path_text(path), pieces
-                pieces = []
-            while path and path[-1][0] >= block.level:
-                path.pop()
-            path.append((block.level, block.text))
-        else:
-            pieces.extend(_Piece(part, block.page) for part in _split(block, max_chars))
+        if block.kind is not BlockKind.HEADING:
+            pieces += _pieces(block, max_chars)
+            continue
+        if pieces:
+            yield _path_text(path), pieces
+            pieces = []
+        elif path and path[-1].level >= block.level:
+            yield _path_text(path[:-1]), _pieces(path[-1], max_chars)
+        while path and path[-1].level >= block.level:
+            path.pop()
+        path.append(block)
     if pieces:
         yield _path_text(path), pieces
+    elif path:
+        yield _path_text(path[:-1]), _pieces(path[-1], max_chars)
 
 
-def _path_text(path: list[tuple[int, str]]) -> str:
-    return " › ".join(text for _, text in path)
+def _pieces(block: Block, max_chars: int) -> list[_Piece]:
+    return [_Piece(part, block.page) for part in _split(block, max_chars)]
+
+
+def _path_text(path: list[Block]) -> str:
+    return " › ".join(heading.text for heading in path)
 
 
 def _pack(pieces: list[_Piece], max_chars: int) -> Iterator[list[_Piece]]:

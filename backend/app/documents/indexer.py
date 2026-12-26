@@ -7,6 +7,7 @@ import threading
 
 import numpy as np
 from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.orm import Session
 
 from app.db.database import Database
 from app.db.models import Chunk as ChunkRow
@@ -22,7 +23,7 @@ from app.retrieval.models import Embedder
 
 logger = logging.getLogger(__name__)
 
-_CHUNKER_VERSION = 1
+_CHUNKER_VERSION = 2
 _PROGRESS_STEP = 16
 
 
@@ -66,7 +67,11 @@ class Indexer:
 
     def _run(self) -> None:
         while (version_id := self._pending.get()) is not None and not self._stopping.is_set():
-            self.index(version_id)
+            try:
+                self.index(version_id)
+            except Exception:
+                # Without this thread, every later upload would wait forever
+                logger.exception("The result of version %s could not be saved", version_id)
 
     def index(self, version_id: int) -> None:
         """Chunk and embed one version, and make it the one that answers."""
@@ -82,10 +87,10 @@ class Indexer:
 
     def _index(self, version_id: int) -> None:
         with self._database.session() as session:
+            _set_status(session, version_id, VersionStatus.PROCESSING)
             version = session.get(DocumentVersion, version_id)
             if version is None:
                 return
-            version.status = VersionStatus.PROCESSING
             document_id, number = version.document_id, version.number
             filename = version.document.filename
         extension = file_extension(filename)
@@ -166,7 +171,12 @@ class Indexer:
 
     def _fail(self, version_id: int, code: str) -> None:
         with self._database.session() as session:
-            version = session.get(DocumentVersion, version_id)
-            if version is not None:
-                version.status = VersionStatus.FAILED
-                version.error = code
+            _set_status(session, version_id, VersionStatus.FAILED, code)
+
+
+def _set_status(
+    session: Session, version_id: int, status: VersionStatus, error: str | None = None
+) -> None:
+    """In one statement: the document may be deleted at any moment, and then nothing happens."""
+    row = update(DocumentVersion).where(DocumentVersion.id == version_id)
+    session.execute(row.values(status=status, error=error))
