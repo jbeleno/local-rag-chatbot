@@ -146,6 +146,8 @@ def test_the_yes_is_only_for_the_receiver_that_was_shown(client):
     response = accept(client, sends_to="other.example")
     assert (response.status_code, response.json()["error"]) == (409, "receiver_changed")
     cloud = "gpt-oss:120b-cloud"
+    chosen = client.get("/api/providers/ollama", params={"model": cloud}).json()
+    assert (chosen["sends_to"], chosen["is_accepted"]) == ("ollama.com", False)
     assert ask(client, provider="ollama", model=cloud).json()["error"] == "consent_needed"
     accept(client, "ollama", "ollama.com", model=cloud)
     assert ask(client, provider="ollama", model=cloud).status_code == 200

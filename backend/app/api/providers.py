@@ -14,7 +14,7 @@ from app.api.provider_schemas import (
     ProviderListResponse,
     TestRequest,
 )
-from app.api.schemas import ErrorResponse, ProviderId, UsageInfo
+from app.api.schemas import ErrorResponse, ModelId, ProviderId, UsageInfo
 from app.services import Services
 
 router = APIRouter(
@@ -29,6 +29,14 @@ def list_providers(services: ServicesDep) -> ProviderListResponse:
         providers=[provider_info(state) for state in services.providers.all()],
         has_keychain=services.providers.has_keychain,
     )
+
+
+@router.get("/{provider_id}")
+def get_provider(
+    services: ServicesDep, provider_id: ProviderId, model: ModelId | None = None
+) -> ProviderInfo:
+    """A provider with one of its models: who receives the questions can depend on it."""
+    return provider_info(services.providers.get(provider_id, model))
 
 
 @router.get("/{provider_id}/models")
@@ -76,7 +84,7 @@ def change_address(
 def accept(services: ServicesDep, provider_id: ProviderId, request: ConsentRequest) -> ProviderInfo:
     """Accept that the questions and their passages are sent to that receiver."""
     services.providers.accept(provider_id, request.model, request.sends_to)
-    return _info(services, provider_id)
+    return provider_info(services.providers.get(provider_id, request.model))
 
 
 @router.delete("/{provider_id}/consent")
