@@ -3,15 +3,12 @@ Complete RAG service: embeddings, vector store, and response generation.
 Supports two modes: documentation only and hybrid (documentation + web).
 """
 import logging
-import re
-from typing import List, Dict, Optional, Tuple
+from typing import Dict, List, Optional
+
 import chromadb
+import ollama
 from chromadb.config import Settings as ChromaSettings
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import Chroma
-from langchain_community.llms import Ollama
-from langchain.chains import RetrievalQA
-from langchain.prompts import PromptTemplate
+from sentence_transformers import SentenceTransformer
 
 try:
     import tiktoken
@@ -21,10 +18,10 @@ except ImportError:
     tiktoken = None
 
 from app.core.config import settings
-from app.services.web_search import WebSearchService
-from app.services.reranking_service import RerankingService
-from app.services.query_expansion import QueryExpansionService
 from app.services.cache_service import CacheService
+from app.services.query_expansion import QueryExpansionService
+from app.services.reranking_service import RerankingService
+from app.services.web_search import WebSearchService
 
 logger = logging.getLogger(__name__)
 
@@ -36,44 +33,25 @@ class RAGService:
         """Initialize the RAG service."""
         # Initialize embeddings
         logger.info(f"Initializing embedding model: {settings.EMBEDDING_MODEL}")
-        self.embeddings = HuggingFaceEmbeddings(
-            model_name=settings.EMBEDDING_MODEL,
-            model_kwargs={'device': 'cpu'}
-        )
-        
+        self.embeddings = SentenceTransformer(settings.EMBEDDING_MODEL, device="cpu")
+
         # Initialize ChromaDB
         logger.info(f"Initializing ChromaDB at: {settings.CHROMA_PERSIST_DIR}")
         self.client = chromadb.PersistentClient(
             path=settings.CHROMA_PERSIST_DIR,
             settings=ChromaSettings(anonymized_telemetry=False)
         )
-        
-        # ChromaDB collection
+
+        # Embeddings are always passed explicitly, so Chroma must not load its default model
         self.collection_name = settings.COLLECTION_NAME
-        try:
-            self.collection = self.client.get_collection(name=self.collection_name)
-            logger.info(f"Collection '{self.collection_name}' found")
-        except Exception:
-            self.collection = self.client.create_collection(name=self.collection_name)
-            logger.info(f"Collection '{self.collection_name}' created")
-        
-        # Initialize LangChain vector store using existing client
-        self.vectorstore = Chroma(
-            client=self.client,
-            collection_name=self.collection_name,
-            embedding_function=self.embeddings
+        self.collection = self.client.get_or_create_collection(
+            name=self.collection_name, embedding_function=None
         )
-        
-        # Initialize Ollama LLM with Qwen2.5-7B parameters
+
+        # Initialize Ollama client
         logger.info(f"Initializing Ollama LLM: {settings.LLM_MODEL}")
-        self.llm = Ollama(
-            base_url=settings.OLLAMA_BASE_URL,
-            model=settings.LLM_MODEL,
-            temperature=settings.LLM_TEMPERATURE,
-            top_p=settings.LLM_TOP_P,
-            num_ctx=settings.LLM_NUM_CTX
-        )
-        
+        self.llm = ollama.Client(host=settings.OLLAMA_BASE_URL)
+
         # Initialize web search service
         self.web_search = WebSearchService()
         
@@ -95,9 +73,7 @@ class RAGService:
             logger.warning("tiktoken not available, token counting disabled")
         
         # Prompt templates for documentation-only mode (Spanish)
-        self.prompt_template_docs_es = PromptTemplate(
-            input_variables=["context", "question"],
-            template="""Eres un asistente experto. Tu tarea es responder preguntas basándote en el contexto proporcionado.
+        self.prompt_template_docs_es = """Eres un asistente experto. Tu tarea es responder preguntas basándote en el contexto proporcionado.
 
 INSTRUCCIONES CRÍTICAS DE PARAFRASEADO:
 - SIEMPRE debes parafrasear y reformular la información con tus propias palabras
@@ -125,12 +101,9 @@ Instrucciones:
 - Responde en español
 
 Respuesta:"""
-        )
         
         # Prompt templates for documentation-only mode (English)
-        self.prompt_template_docs_en = PromptTemplate(
-            input_variables=["context", "question"],
-            template="""You are an expert assistant. Your task is to answer questions based on the provided context.
+        self.prompt_template_docs_en = """You are an expert assistant. Your task is to answer questions based on the provided context.
 
 CRITICAL PARAPHRASING INSTRUCTIONS:
 - ALWAYS paraphrase and reformulate information in your own words
@@ -158,12 +131,9 @@ Instructions:
 - Respond in English
 
 Answer:"""
-        )
         
         # Prompt templates for hybrid mode (Spanish)
-        self.prompt_template_hybrid_es = PromptTemplate(
-            input_variables=["web_context", "question", "has_relevant_docs"],
-            template="""Eres un asistente experto. Tu tarea es responder preguntas usando información de internet.
+        self.prompt_template_hybrid_es = """Eres un asistente experto. Tu tarea es responder preguntas usando información de internet.
 
 INSTRUCCIONES CRÍTICAS:
 - SIEMPRE debes parafrasear y reformular la información con tus propias palabras
@@ -193,12 +163,9 @@ FORMATO DE RESPUESTA:
 - Responde en español de forma clara y directa
 
 Respuesta:"""
-        )
         
         # Prompt templates for hybrid mode (English)
-        self.prompt_template_hybrid_en = PromptTemplate(
-            input_variables=["web_context", "question", "has_relevant_docs"],
-            template="""You are an expert assistant. Your task is to answer questions using information from the internet.
+        self.prompt_template_hybrid_en = """You are an expert assistant. Your task is to answer questions using information from the internet.
 
 CRITICAL INSTRUCTIONS:
 - ALWAYS paraphrase and reformulate information in your own words
@@ -228,22 +195,10 @@ RESPONSE FORMAT:
 - Respond in English clearly and directly
 
 Answer:"""
-        )
         
         # Default to Spanish prompts (for backward compatibility)
         self.prompt_template_docs = self.prompt_template_docs_es
         self.prompt_template_hybrid = self.prompt_template_hybrid_es
-        
-        # Initialize QA chain for docs-only mode
-        self.qa_chain_docs = RetrievalQA.from_chain_type(
-            llm=self.llm,
-            chain_type="stuff",
-            retriever=self.vectorstore.as_retriever(
-                search_kwargs={"k": settings.TOP_K_RESULTS}
-            ),
-            return_source_documents=True,
-            chain_type_kwargs={"prompt": self.prompt_template_docs_es}
-        )
         
         logger.info("RAG service initialized successfully")
     
@@ -291,7 +246,7 @@ Answer:"""
             mode: Mode ('docs' or 'hybrid')
             
         Returns:
-            PromptTemplate instance
+            Template string with named placeholders
         """
         if language == 'en':
             if mode == 'docs':
@@ -304,6 +259,55 @@ Answer:"""
             else:
                 return self.prompt_template_hybrid_es
     
+    def _embed(self, text: str) -> List[float]:
+        """Embed one text, reusing the LRU cache."""
+        # The model is fed single-line text; existing collections were indexed that way
+        text = text.replace("\n", " ")
+        if self.cache_service:
+            cached = self.cache_service.get_embedding(text)
+            if cached is not None:
+                return cached
+        embedding = self.embeddings.encode(text).tolist()
+        if self.cache_service:
+            self.cache_service.set_embedding(text, embedding)
+        return embedding
+
+    def _search(self, query: str, k: int) -> List[Dict]:
+        """Return the k nearest chunks with their distance (lower is closer)."""
+        results = self.collection.query(
+            query_embeddings=[self._embed(query)],
+            n_results=k,
+            include=["documents", "metadatas", "distances"],
+        )
+        return [
+            {"content": content, "score": float(score), "metadata": metadata or {}}
+            for content, metadata, score in zip(
+                results["documents"][0],
+                results["metadatas"][0],
+                results["distances"][0],
+                strict=True,
+            )
+        ]
+
+    def _generate(self, prompt: str) -> str:
+        """Call the LLM; an identical prompt within the TTL is answered from cache."""
+        if self.cache_service:
+            cached = self.cache_service.get_response(prompt, settings.LLM_MODEL)
+            if cached is not None:
+                return cached
+        answer = self.llm.generate(
+            model=settings.LLM_MODEL,
+            prompt=prompt,
+            options={
+                "temperature": settings.LLM_TEMPERATURE,
+                "top_p": settings.LLM_TOP_P,
+                "num_ctx": settings.LLM_NUM_CTX,
+            },
+        ).response
+        if self.cache_service:
+            self.cache_service.set_response(prompt, answer, settings.LLM_MODEL)
+        return answer
+
     def add_documents(self, chunks: List[Dict]) -> int:
         """
         Add document chunks to vector store with embedding batching.
@@ -333,11 +337,13 @@ Answer:"""
                 batch_metadatas = metadatas[i:i + batch_size]
                 batch_ids = ids[i:i + batch_size]
                 
-                # Add batch to ChromaDB using LangChain
-                self.vectorstore.add_texts(
-                    texts=batch_texts,
+                self.collection.upsert(
+                    ids=batch_ids,
+                    documents=batch_texts,
                     metadatas=batch_metadatas,
-                    ids=batch_ids
+                    embeddings=self.embeddings.encode(
+                        [t.replace("\n", " ") for t in batch_texts]
+                    ).tolist(),
                 )
                 total_added += len(batch_texts)
                 logger.debug(f"Added batch {i//batch_size + 1}: {len(batch_texts)} chunks")
@@ -459,24 +465,12 @@ Answer:"""
             k = min(settings.TOP_K_RESULTS * 2, collection_count) if self.reranking_service else min(settings.TOP_K_RESULTS, collection_count)
             
             # Perform semantic search to get relevant chunks
-            relevant_docs = self.vectorstore.similarity_search_with_score(
-                expanded_question,
-                k=k
-            )
-            
-            # Extract information from relevant chunks
-            relevant_chunks = []
-            sources = set()
-            
-            for doc, score in relevant_docs:
-                metadata = doc.metadata
-                relevant_chunks.append({
-                    "content": doc.page_content,
-                    "score": float(score),
-                    "metadata": metadata
-                })
-                if "document_id" in metadata:
-                    sources.add(metadata["document_id"])
+            relevant_chunks = self._search(expanded_question, k)
+            sources = {
+                chunk["metadata"]["document_id"]
+                for chunk in relevant_chunks
+                if "document_id" in chunk["metadata"]
+            }
             
             # Apply reranking if enabled
             if self.reranking_service and settings.ENABLE_RERANKING and relevant_chunks:
@@ -526,7 +520,7 @@ Answer:"""
             logger.info(f"Tokens in query: question={question_tokens}, history={history_tokens}, prompt={prompt_tokens}, total={total_input_tokens}")
             
             # Generate response using LLM
-            answer = self.llm.invoke(prompt)
+            answer = self._generate(prompt)
             
             # Count tokens in response
             answer_tokens = self.count_tokens(answer)
@@ -570,15 +564,12 @@ Answer:"""
             
             # 1. Search in local documents (if there are documents)
             collection_count = self.collection.count()
-            relevant_docs = []
+            candidates = []
             
             if collection_count > 0:
                 # Adjust k if necessary
                 k = min(settings.TOP_K_RESULTS, collection_count)
-                relevant_docs = self.vectorstore.similarity_search_with_score(
-                    question,
-                    k=k
-                )
+                candidates = self._search(question, k)
             else:
                 logger.info("No documents in database, only web search will be used")
             
@@ -586,19 +577,14 @@ Answer:"""
             relevant_chunks = []
             sources_docs = set()
             
-            for doc, score in relevant_docs:
+            for chunk in candidates:
                 # Filter chunks by relevance threshold (lower scores = more relevant)
-                if float(score) <= settings.RELEVANCE_THRESHOLD:
-                    metadata = doc.metadata
-                    relevant_chunks.append({
-                        "content": doc.page_content,
-                        "score": float(score),
-                        "metadata": metadata
-                    })
-                    if "document_id" in metadata:
-                        sources_docs.add(metadata["document_id"])
+                if chunk["score"] <= settings.RELEVANCE_THRESHOLD:
+                    relevant_chunks.append(chunk)
+                    if "document_id" in chunk["metadata"]:
+                        sources_docs.add(chunk["metadata"]["document_id"])
                 else:
-                    logger.debug(f"Chunk filtered by low relevance (score: {score:.3f} > threshold: {settings.RELEVANCE_THRESHOLD})")
+                    logger.debug(f"Chunk filtered by low relevance (score: {chunk['score']:.3f} > threshold: {settings.RELEVANCE_THRESHOLD})")
             
             # Format document context (only if there are relevant chunks)
             if language == 'en':
@@ -731,7 +717,7 @@ Respuesta:"""
             logger.info(f"Tokens in hybrid query: question={question_tokens}, history={history_tokens}, prompt={prompt_tokens}, total_input={total_input_tokens}")
             
             # Generate response with LLM
-            answer = self.llm.invoke(prompt)
+            answer = self._generate(prompt)
             
             # Count tokens in response
             answer_tokens = self.count_tokens(answer)

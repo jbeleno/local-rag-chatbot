@@ -3,7 +3,7 @@ Servicio de reranking para mejorar la precisión de recuperación de documentos.
 Usa modelos cross-encoder para reranking de resultados de búsqueda semántica.
 """
 import logging
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
 
 try:
     from sentence_transformers import CrossEncoder
@@ -12,7 +12,6 @@ except ImportError:
     CROSS_ENCODER_AVAILABLE = False
     CrossEncoder = None
 
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +76,7 @@ class RerankingService:
             
             # Combinar chunks con sus nuevos scores
             reranked_chunks = []
-            for chunk, score in zip(chunks, rerank_scores):
+            for chunk, score in zip(chunks, rerank_scores, strict=True):
                 reranked_chunk = chunk.copy()
                 reranked_chunk['rerank_score'] = float(score)
                 # Mantener el score original para referencia

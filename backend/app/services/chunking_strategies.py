@@ -2,11 +2,11 @@
 Múltiples estrategias de chunking para diferentes tipos de documentos.
 """
 import logging
-from typing import List, Dict
-from langchain.text_splitter import (
-    RecursiveCharacterTextSplitter,
+from typing import List
+
+from langchain_text_splitters import (
     CharacterTextSplitter,
-    TokenTextSplitter
+    RecursiveCharacterTextSplitter,
 )
 
 from app.core.config import settings

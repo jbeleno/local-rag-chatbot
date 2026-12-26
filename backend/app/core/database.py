@@ -2,10 +2,11 @@
 Configuración de base de datos con SQLAlchemy.
 """
 import logging
-from sqlalchemy import create_engine, event
-from sqlalchemy.orm import DeclarativeBase, sessionmaker, Session
-from sqlalchemy.pool import StaticPool, QueuePool
 from typing import Generator
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.core.config import settings
 
@@ -29,7 +30,8 @@ def get_database_url() -> str:
     """
     if settings.DATABASE_URL and (settings.USE_POSTGRES or settings.DATABASE_URL.startswith("postgresql")):
         # PostgreSQL - usar la URL directamente
-        return str(settings.DATABASE_URL)
+        # Accept the psycopg2-style URL that existing .env files may carry
+        return str(settings.DATABASE_URL).replace("+psycopg2://", "+psycopg://", 1)
     else:
         # SQLite - usar ruta relativa
         db_path = settings.MEMORY_DB_PATH
@@ -99,7 +101,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 # Importar modelos para que se registren con Base
-from app.models import database_models, document_models  # noqa: F401
+from app.models import database_models, document_models  # noqa: E402,F401
 
 # Inicializar al importar el módulo
 init_database()

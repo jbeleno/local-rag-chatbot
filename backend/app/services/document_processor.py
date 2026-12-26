@@ -1,16 +1,16 @@
 """
 Servicio para procesar documentos (PDF, TXT, DOCX) y dividirlos en chunks.
 """
+import logging
 import os
 import uuid
-import logging
-from pathlib import Path
-from typing import List, Dict, Tuple
 from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 import pypdf  # successor of PyPDF2 (same maintainer, drop-in API)
 from docx import Document
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.config import settings
 from app.services.chunking_strategies import ChunkingStrategies

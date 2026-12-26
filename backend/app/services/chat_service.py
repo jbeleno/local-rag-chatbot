@@ -2,11 +2,11 @@
 Integrated chat service that combines LLM and memory.
 """
 import logging
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from app.services.rag_service import RAGService
-from app.services.memory_service import MemoryService
 from app.core.config import settings
+from app.services.memory_service import MemoryService
+from app.services.rag_service import RAGService
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +14,9 @@ logger = logging.getLogger(__name__)
 class ChatService:
     """Integrated chat service with memory and RAG."""
     
-    def __init__(self):
+    def __init__(self, rag_service: Optional[RAGService] = None):
         """Initialize chat service."""
-        self.rag_service = RAGService()
+        self.rag_service = rag_service or RAGService()
         self.memory_service = MemoryService()
         logger.info("Chat Service initialized")
     

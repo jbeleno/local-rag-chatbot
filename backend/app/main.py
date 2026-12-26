@@ -2,13 +2,13 @@
 Main FastAPI application for the local RAG chatbot.
 """
 import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api import chat_routes, routes
 from app.core.config import settings
-from app.api import routes
-from app.api import chat_routes
 
 # Configure logging
 logging.basicConfig(
@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title=settings.API_TITLE,
     version=settings.API_VERSION,
-    description=settings.API_DESCRIPTION
+    description=settings.API_DESCRIPTION,
+    # Clients may post JSON without a Content-Type header
+    strict_content_type=False,
 )
 
 # Configure CORS

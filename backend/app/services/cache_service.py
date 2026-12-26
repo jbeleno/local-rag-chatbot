@@ -1,14 +1,12 @@
 """
 Servicio de caché para embeddings y respuestas frecuentes.
 """
-import logging
 import hashlib
 import json
-from typing import Optional, Any, Callable
-from functools import wraps
-from cachetools import TTLCache, LRUCache
+import logging
+from typing import Any, Optional
 
-from app.core.config import settings
+from cachetools import LRUCache, TTLCache
 
 logger = logging.getLogger(__name__)
 
@@ -149,66 +147,3 @@ class CacheService:
                 "currsize": self.response_cache.currsize
             }
         }
-
-
-def cached_embedding(cache_service: CacheService):
-    """
-    Decorador para cachear embeddings de funciones.
-    
-    Args:
-        cache_service: Instancia del servicio de caché
-        
-    Returns:
-        Decorador
-    """
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(text: str, *args, **kwargs):
-            # Intentar obtener del caché
-            cached = cache_service.get_embedding(text)
-            if cached is not None:
-                logger.debug(f"Embedding obtenido del caché para: {text[:50]}...")
-                return cached
-            
-            # Calcular embedding
-            embedding = func(text, *args, **kwargs)
-            
-            # Guardar en caché
-            cache_service.set_embedding(text, embedding)
-            
-            return embedding
-        
-        return wrapper
-    return decorator
-
-
-def cached_response(cache_service: CacheService):
-    """
-    Decorador para cachear respuestas de funciones.
-    
-    Args:
-        cache_service: Instancia del servicio de caché
-        
-    Returns:
-        Decorador
-    """
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(query: str, *args, context: str = "", **kwargs):
-            # Intentar obtener del caché
-            cached = cache_service.get_response(query, context)
-            if cached is not None:
-                logger.debug(f"Respuesta obtenida del caché para: {query[:50]}...")
-                return cached
-            
-            # Calcular respuesta
-            response = func(query, *args, context=context, **kwargs)
-            
-            # Guardar en caché
-            cache_service.set_response(query, response, context)
-            
-            return response
-        
-        return wrapper
-    return decorator
-
