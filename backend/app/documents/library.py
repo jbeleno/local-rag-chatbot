@@ -110,14 +110,17 @@ class Library:
         return (path, filename) if path.is_file() else None
 
     def delete(self, document_id: str) -> int | None:
-        """Remove every version, chunk and file. Returns the chunks removed, or None."""
+        """Remove every version, chunk and file. Returns the chunks removed, or None.
+
+        The files go first: if one cannot be deleted, the document stays in the list to try again.
+        """
         with self._database.session() as session:
             document = session.get(Document, document_id)
             if document is None:
                 return None
+            self._files.delete(document_id)
             removed = sum(version.chunk_count for version in document.versions)
             session.delete(document)
-        self._files.delete(document_id)
         self._database.erase_deleted()
         return removed
 

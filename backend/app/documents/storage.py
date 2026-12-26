@@ -1,6 +1,7 @@
 """Original files on disk, one folder per document."""
 
 import shutil
+from contextlib import suppress
 from pathlib import Path
 
 
@@ -17,4 +18,6 @@ class FileStore:
         path.write_bytes(data)
 
     def delete(self, document_id: str) -> None:
-        shutil.rmtree(self._root / document_id, ignore_errors=True)
+        """Fails if anything is left: the caller must not say that it is gone."""
+        with suppress(FileNotFoundError):
+            shutil.rmtree(self._root / document_id)

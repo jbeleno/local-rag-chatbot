@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.db.models import Chunk, DocumentVersion, VersionStatus
 from app.documents import indexer as indexer_module
+from app.documents import storage as storage_module
 
 FIRST = "# Garaje\n\n## Horario\n\nAbre a las siete.\n\n## Precio\n\nCuesta dos euros."
 SECOND = FIRST.replace("dos euros", "tres euros")
@@ -81,6 +82,23 @@ def test_unfinished_work_is_resumed_at_startup(services):
     assert services.library.get(added.document_id).status in ("ready", "processing")
 
 
+def test_the_queue_survives_a_failure_that_cannot_even_be_saved(services, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("database is locked")
+
+    broken = services.library.add("roto.pdf", b"%PDF-1.7 broken")
+    fine = services.library.add("garaje.md", FIRST.encode())
+    indexer = indexer_module.Indexer(
+        services.database, services.indexer._files, services.models.embedder, 800
+    )
+    monkeypatch.setattr(indexer, "_fail", fail)
+    indexer.start()
+    indexer._pending.put(None)
+    indexer._thread.join(10)
+    assert services.library.get(broken.document_id).status == "processing"
+    assert services.library.get(fine.document_id).status == "ready"
+
+
 def test_a_change_of_settings_rebuilds_the_index(services, add):
     document = add("garaje.md", FIRST + "\n\nFrase final. " * 40)
     smaller = indexer_module.Indexer(
@@ -107,6 +125,20 @@ def test_deleting_leaves_no_trace_on_disk(services, add, settings):
     assert left == []
     assert not (settings.documents_dir / document.id).exists()
     assert count(services, Chunk) == 1
+
+
+def test_a_file_that_cannot_be_deleted_is_not_reported_as_deleted(services, add, monkeypatch):
+    document = add("garaje.md", FIRST)
+
+    def fail(path):
+        raise PermissionError(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage_module.shutil, "rmtree", fail)
+        with pytest.raises(PermissionError):
+            services.library.delete(document.id)
+    assert services.library.get(document.id) is not None
+    assert services.library.delete(document.id) == 2
 
 
 def test_deleting_something_unknown(services):
