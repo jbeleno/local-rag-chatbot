@@ -118,13 +118,13 @@ La interfaz avisa si Ollama no está abierto o falta el modelo, con el comando q
 | Con la mitad de comprobar | Resultado |
 |---|---|
 | El fragmento correcto sale el primero | 32 de 38 |
-| Está entre los cinco que lee el modelo | 37 de 38 |
-| La respuesta da el dato (`qwen2.5:1.5b`) | 34 de 38 |
-| Cita el fragmento correcto | 31 de 38 |
+| Está entre los que lee el modelo | 37 de 38 |
+| La respuesta da el dato (`qwen2.5:1.5b`) | 33 de 38 |
+| Cita el fragmento correcto | 30 de 38 |
 | Dice que no está cuando no está | 10 de 12 |
-| Dice que no está y sí estaba | 1 de 38 |
+| Dice que no está y sí estaba | 0 de 38 |
 
-Con `qwen2.5:7b` no está medido. Los documentos son cortos y limpios: con los tuyos puede acertar menos. Un documento con órdenes ocultas para el modelo consiguió que las siguiera en 1 de los 24 intentos de `evals/injections.json`.
+Una cifra solo cuenta si está entera: 15 no vale por 5. Con `qwen2.5:7b` y con los proveedores de fuera no está medido. Los documentos son cortos y limpios: con los tuyos puede acertar menos. Un documento con órdenes ocultas para el modelo consiguió que las siguiera en 1 de los 24 intentos de `evals/injections.json`.
 
 ```bash
 uv run python -m evals search              # solo búsqueda, sin Ollama
