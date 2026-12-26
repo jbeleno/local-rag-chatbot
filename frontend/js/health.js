@@ -4,6 +4,8 @@ import { onLanguage, t } from './i18n.js';
 
 const CHECK_MS = 15000;
 const RETRY_MS = 3000;
+// Ollama sends the questions for these models to its own servers
+const CLOUD_MODEL = /[-:]cloud$/;
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 
 let info = { max_upload_mb: 50, llm_model: '', llm_status: 'ready', ollama_url: '' };
@@ -13,7 +15,8 @@ export const getHealthInfo = () => info;
 
 /** Everything runs on this computer: the page, the server and the model. */
 export function isLocal() {
-  const hosts = [location.hostname, URL.parse(info.ollama_url)?.hostname];
+  if (!info.ollama_url || CLOUD_MODEL.test(info.llm_model)) return false;
+  const hosts = [location.hostname, new URL(info.ollama_url).hostname];
   return hosts.every((host) => LOCAL.includes(host));
 }
 
@@ -23,6 +26,7 @@ export function watchHealth({ onChange, onReconnect }) {
 
   async function check() {
     clearTimeout(timer);
+    if (document.hidden) return;
     const wasOnline = online;
     try {
       info = await getHealth();
@@ -36,9 +40,7 @@ export function watchHealth({ onChange, onReconnect }) {
     timer = setTimeout(check, online && info.llm_status === 'ready' ? CHECK_MS : RETRY_MS);
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) check();
-  });
+  document.addEventListener('visibilitychange', check);
   onLanguage(render);
   return check();
 }

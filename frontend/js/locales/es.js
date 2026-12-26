@@ -85,6 +85,7 @@ export default {
   bannerMissing: 'Falta descargar el modelo. Ejecuta',
 
   error_offline: 'No hay conexión con el servidor.',
+  error_not_found: 'Ya no existe.',
   error_interrupted: 'La respuesta se cortó antes de terminar.',
   error_internal: 'Algo falló en el servidor. El detalle está en su registro.',
   error_model_unreachable: 'Ollama no está abierto. Ábrelo y vuelve a intentarlo.',

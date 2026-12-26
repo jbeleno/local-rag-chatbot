@@ -1,6 +1,6 @@
 import { deleteChat, listChats } from './api.js';
 import { confirmDelete } from './confirm.js';
-import { byId, el, iconButton } from './dom.js';
+import { byId, el, iconButton, replaceKeepingFocus } from './dom.js';
 import { errorText } from './errors.js';
 import { formatDate, onLanguage, t } from './i18n.js';
 import { toast } from './notify.js';
@@ -10,6 +10,7 @@ export class ChatList {
   constructor({ onOpen, onDeleted }) {
     this.list = byId('chatList');
     this.chats = [];
+    this.isLoaded = false;
     this.currentId = null;
     this.handlers = { onOpen, onDeleted };
     onLanguage(() => this.render());
@@ -24,6 +25,7 @@ export class ChatList {
     this.currentId = currentId;
     try {
       this.chats = await listChats();
+      this.isLoaded = true;
     } catch {
       return; // The banner already says that the server is not there
     }
@@ -31,27 +33,33 @@ export class ChatList {
   }
 
   render() {
-    if (!this.chats.length) {
-      this.list.replaceChildren(el('li', { class: 'side-empty' }, t('noChats')));
-      return;
-    }
-    this.list.replaceChildren(...this.chats.map((chat) => this.row(chat)));
+    const empty = el('li', { class: 'side-empty' }, t(this.isLoaded ? 'noChats' : 'loading'));
+    const rows = this.chats.map((chat) => this.row(chat));
+    replaceKeepingFocus(this.list, ...(rows.length ? rows : [empty]));
   }
 
   row(chat) {
+    const id = chat.session_id;
     const name = chat.title || t('untitledChat');
     const detail = `${formatDate(chat.updated_at)} · ${t('messageCount', { n: chat.message_count })}`;
-    const current = chat.session_id === this.currentId;
+    const current = id === this.currentId;
     return el(
       'li',
       { class: 'row', 'aria-current': current ? 'true' : null },
       el(
         'button',
-        { type: 'button', class: 'row-main', onclick: () => this.handlers.onOpen(chat.session_id) },
+        {
+          type: 'button',
+          class: 'row-main',
+          'data-key': `open-${id}`,
+          onclick: () => this.handlers.onOpen(id),
+        },
         el('span', { class: 'row-title' }, name),
         el('span', { class: 'row-detail' }, detail),
       ),
-      iconButton('trash', t('deleteChat', { name }), () => this.remove(chat)),
+      iconButton('trash', t('deleteChat', { name }), () => this.remove(chat), {
+        'data-key': `delete-${id}`,
+      }),
     );
   }
 

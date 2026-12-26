@@ -3,8 +3,10 @@ import { Composer } from './composer.js';
 import { Conversation } from './conversation.js';
 import { DocumentList } from './documents.js';
 import { byId } from './dom.js';
+import { errorText } from './errors.js';
 import { watchHealth } from './health.js';
 import { getLanguage, setLanguage, t, translatePage } from './i18n.js';
+import { toast } from './notify.js';
 import { Reader } from './reader.js';
 import { setupTheme } from './theme.js';
 import { renderWelcome } from './welcome.js';
@@ -19,13 +21,14 @@ const documents = new DocumentList({
     reader.open({ document_id: document.id, filename: document.filename }, window.document.activeElement);
   },
   onChange: () => conversation.isEmpty && conversation.refresh(),
+  onDeleted: (documentId) => reader.closeIfShowing(documentId),
 });
 const composer = new Composer({
   onAsk: (question, mode) => conversation.ask(question, mode),
   onStop: () => conversation.stop(),
 });
 const conversation = new Conversation({
-  renderWelcome: () => renderWelcome(documents.documents.length, () => documents.pick()),
+  renderWelcome: () => renderWelcome(documents, () => documents.pick()),
   onOpenSource: (citation, trigger) => {
     const latest = documents.documents.find((d) => d.id === citation.document_id)?.version;
     reader.open({ ...citation, latest }, trigger);
@@ -57,7 +60,11 @@ function startChat() {
 async function openChat(sessionId) {
   closeSide();
   reader.close();
-  await conversation.open(sessionId);
+  try {
+    await conversation.open(sessionId);
+  } catch (error) {
+    toast(errorText(error.code));
+  }
   await refreshChats();
 }
 

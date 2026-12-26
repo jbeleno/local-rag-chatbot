@@ -29,4 +29,12 @@ export function iconButton(name, label, onclick, props = {}) {
   );
 }
 
+/** Redraw a list without losing the keyboard focus. Needs a `data-key` in what can have it. */
+export function replaceKeepingFocus(container, ...nodes) {
+  const active = document.activeElement;
+  const key = container.contains(active) ? active.dataset.key : undefined;
+  container.replaceChildren(...nodes);
+  if (key) container.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+
 export const byId = (id) => document.getElementById(id);

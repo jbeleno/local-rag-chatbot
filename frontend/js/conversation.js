@@ -1,6 +1,6 @@
 import { ask, getMessages } from './api.js';
 import { AnswerView } from './answer-view.js';
-import { byId, el } from './dom.js';
+import { byId, el, replaceKeepingFocus } from './dom.js';
 import { onLanguage, t } from './i18n.js';
 import { announce } from './notify.js';
 
@@ -29,12 +29,13 @@ export class Conversation {
 
   /** Redraw after a change of language, or of documents while the chat is empty. */
   refresh() {
-    if (this.isEmpty) this.column.replaceChildren(this.renderWelcome());
+    if (this.isEmpty) replaceKeepingFocus(this.column, this.renderWelcome());
     for (const view of this.views) view.render();
   }
 
   startNew() {
     this.stop();
+    this.opening = null;
     this.sessionId = newSessionId();
     this.clear();
     this.refresh();
@@ -42,9 +43,10 @@ export class Conversation {
 
   async open(sessionId) {
     this.stop();
-    this.sessionId = sessionId;
+    this.opening = sessionId;
     const messages = await getMessages(sessionId);
-    if (this.sessionId !== sessionId) return;
+    if (this.opening !== sessionId) return;
+    this.sessionId = sessionId;
     this.clear();
     for (const message of messages) {
       if (message.role === 'user') this.addQuestion(message.content);

@@ -1,7 +1,8 @@
-import { deleteDocument, listDocuments, uploadDocument } from './api.js';
+import { ApiError, deleteDocument, listDocuments, uploadDocument } from './api.js';
 import { confirmDelete } from './confirm.js';
-import { byId, el, iconButton } from './dom.js';
+import { byId, el, iconButton, replaceKeepingFocus } from './dom.js';
 import { errorText } from './errors.js';
+import { getHealthInfo } from './health.js';
 import { onLanguage, t } from './i18n.js';
 import { toast } from './notify.js';
 
@@ -10,14 +11,15 @@ const isPending = (document) => ['queued', 'processing'].includes(document.statu
 
 /** The library: upload, follow the indexing, open and delete. */
 export class DocumentList {
-  constructor({ onOpen, onChange }) {
+  constructor({ onOpen, onChange, onDeleted }) {
     this.list = byId('documentList');
     this.count = byId('documentCount');
     this.documents = [];
+    this.isLoaded = false;
     this.uploading = [];
     // Uploaded from this page and still being prepared
     this.awaited = new Set();
-    this.handlers = { onOpen, onChange };
+    this.handlers = { onOpen, onChange, onDeleted };
     this.timer = 0;
     this.setupPicker();
     onLanguage(() => this.render());
@@ -62,6 +64,7 @@ export class DocumentList {
     this.render();
     for (const file of files) {
       try {
+        if (file.size > getHealthInfo().max_upload_mb * 1024 ** 2) throw new ApiError('too_large');
         const result = await uploadDocument(file);
         if (result.status === 'unchanged') toast(t('documentUnchanged', { name: result.filename }));
         else this.awaited.add(result.document_id);
@@ -77,6 +80,7 @@ export class DocumentList {
     clearTimeout(this.timer);
     try {
       this.documents = await listDocuments();
+      this.isLoaded = true;
     } catch {
       return; // The banner already says that the server is not there
     }
@@ -101,19 +105,25 @@ export class DocumentList {
       ...this.uploading.map((name) => row(name, t('uploading'))),
       ...this.documents.map((document) => this.documentRow(document)),
     ];
-    const empty = el('li', { class: 'side-empty' }, t('noDocuments'));
-    this.list.replaceChildren(...(rows.length ? rows : [empty]));
+    const empty = el('li', { class: 'side-empty' }, t(this.isLoaded ? 'noDocuments' : 'loading'));
+    replaceKeepingFocus(this.list, ...(rows.length ? rows : [empty]));
   }
 
   documentRow(document) {
-    const { filename, status, progress } = document;
+    const { id, filename, status, progress } = document;
     const canRead = document.chunks_count > 0;
     const bar = status === 'processing' ? el('progress', { class: 'row-progress', value: progress }) : null;
     return row(filename, detail(document), {
+      key: `open-${id}`,
       tone: status === 'failed' ? 'error' : null,
       onclick: canRead ? () => this.handlers.onOpen(document) : null,
       after: [bar],
-      action: iconButton('trash', t('deleteDocument', { name: filename }), () => this.remove(document)),
+      action: iconButton(
+        'trash',
+        t('deleteDocument', { name: filename }),
+        () => this.remove(document),
+        { 'data-key': `delete-${id}` },
+      ),
     });
   }
 
@@ -126,6 +136,7 @@ export class DocumentList {
     if (!accepted) return;
     try {
       await deleteDocument(document.id);
+      this.handlers.onDeleted(document.id);
       toast(t('documentDeleted'));
     } catch (error) {
       toast(errorText(error.code));
@@ -146,14 +157,14 @@ function detail(document) {
   return parts.filter(Boolean).join(' · ') || document.filename.split('.').pop().toUpperCase();
 }
 
-function row(name, text, { tone, onclick, after = [], action } = {}) {
+function row(name, text, { key, tone, onclick, after = [], action } = {}) {
   const content = [
     el('span', { class: 'row-title', title: name }, name),
     el('span', { class: 'row-detail', 'data-tone': tone }, text),
     ...after,
   ];
   const main = onclick
-    ? el('button', { type: 'button', class: 'row-main', onclick }, content)
+    ? el('button', { type: 'button', class: 'row-main', 'data-key': key, onclick }, content)
     : el('div', { class: 'row-main' }, content);
   return el('li', { class: 'row' }, main, action);
 }

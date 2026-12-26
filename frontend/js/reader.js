@@ -3,6 +3,7 @@ import { byId, el } from './dom.js';
 import { errorText } from './errors.js';
 import { onLanguage, t } from './i18n.js';
 
+const coversScreen = matchMedia('(max-width: 800px)');
 const DOWNLOAD_ONLY = /\.docx$/i;
 
 /** Shows the text of a document and marks the sentence that an answer cites. */
@@ -14,6 +15,7 @@ export class Reader {
     this.text = byId('readerText');
     this.shown = null;
     byId('readerClose').addEventListener('click', () => this.close());
+    coversScreen.addEventListener('change', () => this.coverMain());
     onLanguage(() => this.shown && this.renderMeta());
   }
 
@@ -30,6 +32,7 @@ export class Reader {
     this.shown = null;
     this.panel.hidden = false;
     byId('app').dataset.reader = 'open';
+    this.coverMain();
     this.title.textContent = source.filename;
     this.meta.replaceChildren(t('loading'));
     this.text.replaceChildren();
@@ -48,12 +51,18 @@ export class Reader {
   close() {
     if (!this.isOpen) return;
     this.panel.hidden = true;
+    this.coverMain();
     delete byId('app').dataset.reader;
     this.source = null;
     this.trigger?.removeAttribute('aria-expanded');
     if (this.trigger?.isConnected) this.trigger.focus();
     else byId('question').focus();
     this.trigger = null;
+  }
+
+  /** On a phone the reader hides the conversation: the keyboard must not reach it either. */
+  coverMain() {
+    byId('main').inert = this.isOpen && coversScreen.matches;
   }
 
   closeIfShowing(documentId) {

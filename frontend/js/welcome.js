@@ -3,7 +3,9 @@ import { getHealthInfo } from './health.js';
 import { t } from './i18n.js';
 
 /** What an empty chat shows: how to start, or what can be asked. */
-export function renderWelcome(documentCount, onPick) {
+export function renderWelcome({ isLoaded, documents }, onPick) {
+  if (!isLoaded) return '';
+  const documentCount = documents.length;
   if (documentCount) {
     const key = documentCount === 1 ? 'welcomeTextOne' : 'welcomeText';
     return el(
@@ -21,7 +23,7 @@ export function renderWelcome(documentCount, onPick) {
     el(
       'div',
       { class: 'drop' },
-      el('button', { type: 'button', class: 'button button-primary', onclick: onPick }, t('chooseFiles')),
+      el('button', { type: 'button', class: 'button button-primary', 'data-key': 'pick', onclick: onPick }, t('chooseFiles')),
       el('p', {}, t('dropText', { mb: getHealthInfo().max_upload_mb })),
     ),
   );

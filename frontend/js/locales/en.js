@@ -85,6 +85,7 @@ export default {
   bannerMissing: 'The model is not downloaded. Run',
 
   error_offline: 'No connection to the server.',
+  error_not_found: 'It no longer exists.',
   error_interrupted: 'The answer was cut off before the end.',
   error_internal: 'Something failed on the server. The details are in its log.',
   error_model_unreachable: 'Ollama is not running. Open it and try again.',
