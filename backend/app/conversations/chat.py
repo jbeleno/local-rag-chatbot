@@ -23,6 +23,7 @@ class Chat:
     async def stream(
         self, question: str, session_id: str, mode: Mode
     ) -> AsyncIterator[Sources | str | Answer]:
+        is_new = not await run_in_threadpool(self._store.exists, session_id)
         turns = await run_in_threadpool(self._store.recent_turns, session_id, self._history)
         sources, written = Sources(), ""
         finished = False
@@ -34,16 +35,16 @@ class Chat:
                     written += event
                 else:
                     finished = True
-                    await run_in_threadpool(
-                        self._save, session_id, question, event, mode, MessageStatus.COMPLETE
-                    )
+                    exchange = _exchange(question, event, mode, MessageStatus.COMPLETE)
+                    await run_in_threadpool(self._save, session_id, exchange, is_new)
                 yield event
         finally:
             # Closing the connection is how the user stops the answer: what was written is kept.
             # Not awaited because the task is already being cancelled here
             if written.strip() and not finished:
-                partial = check(written, question, sources)
-                self._save(session_id, question, partial, mode, MessageStatus.STOPPED)
+                partial = check(written, sources)
+                exchange = _exchange(question, partial, mode, MessageStatus.STOPPED)
+                self._save(session_id, exchange, is_new)
 
     async def ask(self, question: str, session_id: str, mode: Mode) -> Answer:
         async for event in self.stream(question, session_id, mode):
@@ -51,21 +52,20 @@ class Chat:
                 return event
         raise RuntimeError("The stream ended without an answer")
 
-    def _save(
-        self, session_id: str, question: str, answer: Answer, mode: Mode, status: MessageStatus
-    ) -> None:
-        if not self._enabled:
-            return
-        details = {
-            "mode": mode,
-            "found": answer.found,
-            "unsupported": answer.unsupported,
-            "web_results": [
-                {"number": number, **asdict(result)}
-                for number, result in enumerate(
-                    answer.sources.web_results, len(answer.sources.passages) + 1
-                )
-            ],
-        }
-        exchange = Exchange(question, answer.text, status, answer.citations, details)
-        self._store.add(session_id, exchange)
+    def _save(self, session_id: str, exchange: Exchange, is_new: bool) -> None:
+        if self._enabled:
+            self._store.add(session_id, exchange, is_new=is_new)
+
+
+def _exchange(question: str, answer: Answer, mode: Mode, status: MessageStatus) -> Exchange:
+    first_web = len(answer.sources.passages) + 1
+    details = {
+        "mode": mode,
+        "found": answer.found,
+        "unsupported": answer.unsupported,
+        "web_results": [
+            {"number": number, **asdict(result)}
+            for number, result in enumerate(answer.sources.web_results, first_web)
+        ],
+    }
+    return Exchange(question, answer.text, status, answer.citations, details)

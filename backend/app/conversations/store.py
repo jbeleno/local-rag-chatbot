@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.answering.citations import Citation
@@ -42,11 +43,27 @@ class ConversationStore:
     def __init__(self, database: Database):
         self._database = database
 
-    def add(self, session_id: str, exchange: Exchange) -> int:
-        """Save the question and its answer together. Returns the id of the answer."""
+    def exists(self, session_id: str) -> bool:
+        with self._database.session() as session:
+            return session.get(ChatSession, session_id) is not None
+
+    def add(self, session_id: str, exchange: Exchange, *, is_new: bool = True) -> int | None:
+        """Save the question and its answer together. Returns the id of the answer.
+
+        A conversation that is not new and is no longer there was deleted: nothing is saved.
+        """
+        try:
+            return self._add(session_id, exchange, is_new)
+        except IntegrityError:
+            # Another first question created the conversation at the same time: now it is there
+            return self._add(session_id, exchange, is_new)
+
+    def _add(self, session_id: str, exchange: Exchange, is_new: bool) -> int | None:
         with self._database.session() as session:
             chat = session.get(ChatSession, session_id)
             if chat is None:
+                if not is_new:
+                    return None
                 title = " ".join(exchange.question.split())[:_TITLE_LENGTH]
                 chat = ChatSession(session_id=session_id, title=title)
                 session.add(chat)
