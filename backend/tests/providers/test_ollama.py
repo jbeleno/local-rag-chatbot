@@ -24,6 +24,8 @@ def test_it_streams_with_the_configured_options(server):
     assert collect(build(server.url)) == ["Hola", " mundo", Usage(12, 5)]
     asked = server.requests[0].json
     assert asked["options"]["num_predict"] == 77
+    # What a model writes to itself would count against that limit
+    assert asked["think"] is False
     assert asked["messages"] == [{"role": "user", "content": "Hola"}]
 
 

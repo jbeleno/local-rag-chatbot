@@ -42,6 +42,8 @@ class OllamaModel:
                     model=self._model,
                     messages=[{"role": turn.role, "content": turn.content} for turn in turns],
                     stream=True,
+                    # The passages already hold the answer: thinking only delays it
+                    think=False,
                     keep_alive=self._keep_alive,
                     options=self._options,
                 )
