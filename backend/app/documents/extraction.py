@@ -28,8 +28,12 @@ def extract(extension: str, data: bytes) -> ExtractedDocument:
     except Exception as error:
         logger.warning("Unreadable %s: %s", extension, error)
         raise DocumentError("corrupt", "The file is damaged and cannot be read") from error
-    if not document.text.strip():
+    clean = replace(document, blocks=[replace(b, text=_clean(b.text)) for b in document.blocks])
+    if not clean.text.strip():
         raise DocumentError("no_text", "The document has no text (is it a scan?)")
-    # PDFs and macOS often write «ó» as two characters, and then it is a different word
-    composed = [replace(b, text=unicodedata.normalize("NFC", b.text)) for b in document.blocks]
-    return replace(document, blocks=composed)
+    return clean
+
+
+def _clean(text: str) -> str:
+    """PDFs and macOS often write «ó» as two characters, and PostgreSQL rejects the null one."""
+    return unicodedata.normalize("NFC", text.replace("\0", ""))

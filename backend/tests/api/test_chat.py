@@ -156,3 +156,8 @@ def test_unexpected_errors_are_not_described(settings, models, services, monkeyp
     response = client.get(f"/api/chat/history/{SESSION}")
     assert response.status_code == 500
     assert "secret" not in response.text
+
+
+def test_null_characters_do_not_reach_the_database(client):
+    assert ask(client, "¿Cuánto\0 es?").status_code == 200
+    assert history(client)[0]["content"] == "¿Cuánto es?"

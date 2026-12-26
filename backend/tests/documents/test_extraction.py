@@ -93,3 +93,9 @@ def test_an_unreadable_file_says_why(extension, data, code):
 def test_accents_written_in_two_characters_are_joined():
     document = extract("txt", "El co\u0301digo de la caja".encode())
     assert document.blocks[0].text == "El código de la caja"
+
+
+def test_null_characters_are_removed():
+    """PostgreSQL cannot store them."""
+    [block] = extract("txt", "La fianza\0 son dos meses".encode("utf-16")).blocks
+    assert block.text == "La fianza son dos meses"

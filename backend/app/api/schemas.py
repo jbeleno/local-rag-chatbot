@@ -7,8 +7,11 @@ from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
 MAX_QUESTION = 5000
 
+# PostgreSQL does not store the null character
 Question = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION),
+    BeforeValidator(lambda v: v.replace("\0", "") if isinstance(v, str) else v),
 ]
 SessionId = Annotated[
     str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]+$", min_length=1, max_length=200)
