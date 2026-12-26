@@ -1,0 +1,57 @@
+[project]
+name = "local-rag-chatbot"
+version = "1.0.0"
+description = "Fully local RAG chatbot using Ollama, ChromaDB and Sentence-Transformers"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.20.1",
+    "cachetools>=8.0.5",
+    "chromadb>=1.5.9",
+    "ddgs>=9.16.1",
+    "fastapi>=0.168.5",
+    "langchain-text-splitters>=1.2.0",
+    "ollama>=0.6.5",
+    "psycopg[binary]>=3.3",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.37",
+    "sentence-transformers>=6.3.0",
+    "sqlalchemy>=2.1.10",
+    "tiktoken>=0.14.0",
+    "torch>=2.16.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.2",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+]
+
+[tool.uv]
+package = false
+
+# Linux wheels on PyPI bundle CUDA (several GB); embeddings run on CPU.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=app --cov-report=term-missing --cov-fail-under=75"
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = ["B008", "B904"]
