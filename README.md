@@ -6,9 +6,9 @@ Chatbot **RAG** que responde preguntas sobre tus propios documentos (PDF, TXT, D
 
 ## Qué hace
 
-- **Dos modos**: solo documentos, o híbrido (documentos + búsqueda web con la librería `ddgs`, que consulta DuckDuckGo y otros buscadores).
+- **Dos modos**: solo documentos, o híbrido (documentos + búsqueda web con `ddgs`, un metabuscador que consulta DuckDuckGo y otros).
 - **Reranking con cross-encoder** de los fragmentos recuperados (modo documentos).
-- **Expansión de consultas** con un diccionario pequeño de sinónimos en español (modo documentos).
+- **Expansión de consultas** con un diccionario corto de sinónimos en español, de 11 entradas (modo documentos).
 - **Caché en dos capas**: LRU para los embeddings de las consultas y TTL para las respuestas a un prompt idéntico.
 - **5 estrategias de chunking**: `recursive`, `paragraphs`, `characters`, `tokens` (aproximados) y `adaptive`, que elige según el tipo de archivo.
 - **Memoria conversacional** por sesión en SQLite o PostgreSQL.
@@ -70,7 +70,7 @@ Abre <http://localhost:3000>.
 
 ### 6. Comprobar que funciona
 
-Sube un documento desde la interfaz y pregunta por algo que contenga. O, desde la raíz del repo:
+Sube un documento (PDF, TXT o DOCX) desde la interfaz y pregunta por algo que contenga. O, desde la raíz del repo:
 
 ```bash
 curl http://localhost:8000/health
@@ -94,7 +94,7 @@ La subida responde `processing`; el documento aparece en la lista cuando termina
 | La pregunta devuelve 500 con `Failed to connect to Ollama` | Ollama no está corriendo (`ollama serve`) o `OLLAMA_BASE_URL` apunta a otro sitio. |
 | 500 con `model ... not found` | Falta `ollama pull <LLM_MODEL>`. |
 | El puerto 8000 o 3000 está ocupado | Usa `--port` en uvicorn u otro puerto en `http.server`. Si cambias el del backend, actualiza las dos URLs `localhost:8000` de `frontend/script.js`. |
-| El documento subido no aparece | El procesamiento falló (PDF escaneado sin texto, `.doc` antiguo): mira el log del backend. |
+| El documento subido no aparece | El procesamiento falló (por ejemplo, un PDF escaneado sin texto): mira el log del backend. |
 | Responde "no tengo esa información" a algo que sí está | El modelo de embeddings por defecto está entrenado en inglés. Para documentos en español prueba `EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2` y vuelve a subirlos en una colección nueva (borra `data/chroma_db`). |
 
 ## Arquitectura
@@ -157,7 +157,7 @@ El modo híbrido no expande ni reordena: recupera `TOP_K_RESULTS` fragmentos, de
 
 | Método | Ruta | Para qué |
 |---|---|---|
-| POST | `/api/documents/upload` | Subir PDF, TXT o DOCX |
+| POST | `/api/documents/upload` | Subir PDF, TXT o DOCX (`.doc` se rechaza) |
 | GET | `/api/documents/list` | Listar documentos |
 | DELETE | `/api/documents/{document_id}` | Borrar un documento y sus fragmentos |
 | POST | `/api/chat/message` | Preguntar con memoria de sesión (`mode`: `docs` o `hybrid`) |
