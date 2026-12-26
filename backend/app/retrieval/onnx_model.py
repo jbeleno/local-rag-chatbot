@@ -1,18 +1,26 @@
-"""Run a Hugging Face text model exported to ONNX, without PyTorch."""
+"""Run a Hugging Face text model exported to ONNX, without PyTorch.
+
+One text at a time: on a CPU it is faster than a padded batch, and a text always gets the
+same result, whatever comes with it.
+"""
 
 import logging
+import os
 import platform
 import threading
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
-from tokenizers import Encoding, Tokenizer
+from tokenizers import Tokenizer
 
 logger = logging.getLogger(__name__)
 
 _MAX_TOKENS = 512
+# More threads only add the slow cores and leave less room for Ollama
+_THREADS = min(4, os.cpu_count() or 1)
 
 TextInput = str | tuple[str, str]
 
@@ -25,6 +33,8 @@ class ModelFiles:
     revision: str
     weights: str
     arm: str
+    # Repository and revision of the tokenizer, when it is the one of another model
+    tokenizer: tuple[str, str] | None = None
 
     @property
     def weights_file(self) -> str:
@@ -44,35 +54,38 @@ class OnnxModel:
         with self._lock:
             if self._loaded is None:
                 logger.info("Loading %s (%s)", self.files.repo, self.files.weights_file)
-                self._loaded = (self._open_session(), self._open_tokenizer())
+                source = self.files.tokenizer or (self.files.repo, self.files.revision)
+                self._loaded = (self._open_session(), _open_tokenizer(*source))
         return self._loaded
 
-    def run(self, batch: list[TextInput]) -> tuple[np.ndarray, np.ndarray]:
-        """First output of the model and the attention mask."""
+    def run(self, text: TextInput) -> np.ndarray:
+        """First output of the model for one text, or for a pair of them."""
         session, tokenizer = self.load()
-        encodings: list[Encoding] = tokenizer.encode_batch(batch)
-        ids = np.array([e.ids for e in encodings], dtype=np.int64)
-        mask = np.array([e.attention_mask for e in encodings], dtype=np.int64)
-        feeds = {"input_ids": ids, "attention_mask": mask}
-        if any(i.name == "token_type_ids" for i in session.get_inputs()):
-            feeds["token_type_ids"] = np.array([e.type_ids for e in encodings], dtype=np.int64)
-        return session.run(None, feeds)[0], mask
+        encoding = tokenizer.encode(*text) if isinstance(text, tuple) else tokenizer.encode(text)
+        inputs = {
+            "input_ids": encoding.ids,
+            "attention_mask": encoding.attention_mask,
+            "token_type_ids": encoding.type_ids,
+        }
+        wanted = {i.name for i in session.get_inputs()}
+        feeds = {k: np.array([v], dtype=np.int64) for k, v in inputs.items() if k in wanted}
+        output: np.ndarray = session.run(None, feeds)[0][0]
+        return output
 
     def _open_session(self) -> ort.InferenceSession:
         options = ort.SessionOptions()
         options.log_severity_level = 3
-        path = self._download(self.files.weights_file)
+        options.intra_op_num_threads = _THREADS
+        path = hf_hub_download(
+            self.files.repo, self.files.weights_file, revision=self.files.revision
+        )
         return ort.InferenceSession(path, options, providers=["CPUExecutionProvider"])
 
-    def _open_tokenizer(self) -> Tokenizer:
-        tokenizer = Tokenizer.from_file(self._download("tokenizer.json"))
-        padding = tokenizer.padding or {}
-        tokenizer.enable_truncation(_MAX_TOKENS)
-        tokenizer.enable_padding(
-            pad_id=padding.get("pad_id", tokenizer.token_to_id("<pad>") or 0),
-            pad_token=padding.get("pad_token", "<pad>"),
-        )
-        return tokenizer
 
-    def _download(self, filename: str) -> str:
-        return hf_hub_download(self.files.repo, filename, revision=self.files.revision)
+@lru_cache
+def _open_tokenizer(repo: str, revision: str) -> Tokenizer:
+    """One copy for every model that uses it: each takes some 200 MB."""
+    tokenizer = Tokenizer.from_file(hf_hub_download(repo, "tokenizer.json", revision=revision))
+    tokenizer.no_padding()
+    tokenizer.enable_truncation(_MAX_TOKENS)
+    return tokenizer
