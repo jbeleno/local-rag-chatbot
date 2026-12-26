@@ -21,6 +21,7 @@ Chatbot **RAG** que responde preguntas sobre tus propios documentos (PDF, TXT, D
 
 - [uv](https://docs.astral.sh/uv/) 0.11 o superior (instala Python 3.13 si no lo tienes).
 - [Ollama](https://ollama.com/download).
+- Linux, Windows o macOS 14+ con Apple Silicon (PyTorch ya no publica paquetes para Mac Intel).
 - Con `qwen2.5:7b`: 16 GB de RAM recomendados y unos 5 GB de disco para el modelo. Con menos RAM, usa un modelo pequeño.
 - Internet la primera vez: dependencias, el modelo de Ollama y los dos modelos de Hugging Face (embeddings y reranker).
 
