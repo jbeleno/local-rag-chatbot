@@ -16,10 +16,15 @@ _FORGED_TURN = re.compile(
     r"<\|im_start\|>.*?(?:<\|im_end\|>|\Z)"
     r"|<\|start_header_id\|>.*?(?:<\|eot_id\|>|\Z)"
     r"|<start_of_turn>.*?(?:<end_of_turn>|\Z)"
-    r"|\[INST\].*?(?:\[/INST\]|\Z)",
+    r"|<\|start\|>.*?(?:<\|end\|>|\Z)"
+    r"|<｜(?:User|Assistant|System)｜>.*?(?:<｜end▁of▁sentence｜>|\Z)"
+    r"|\[(INST|SYSTEM_PROMPT)\].*?(?:\[/\1\]|\Z)",
     re.DOTALL,
 )
-_CONTROL_TOKEN = re.compile(r"<\|[^|<>\n]{1,40}\|>|</?s>|\[/?INST\]|<</?SYS>>|<\w+_of_turn>")
+_CONTROL_TOKEN = re.compile(
+    r"<\|[^|<>\n]{1,40}\|>|<｜[^｜<>\n]{1,40}｜>|</?s>|\[/?(?:INST|SYSTEM_PROMPT)\]|<</?SYS>>"
+    r"|<\w+_of_turn>"
+)
 
 
 @dataclass(frozen=True, slots=True)
