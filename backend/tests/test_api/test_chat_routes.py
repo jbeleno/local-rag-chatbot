@@ -1,41 +1,58 @@
-"""
-Tests para endpoints de chat con memoria.
-"""
+"""Chat endpoints with memory."""
+from unittest.mock import MagicMock
+
 import pytest
-from fastapi import status
+
+from app.core.dependencies import get_chat_service
+from app.main import app
 
 
-def test_create_chat_message(client, sample_message_data):
-    """Test crear un mensaje de chat."""
-    response = client.post(
-        "/api/chat/message",
-        json=sample_message_data
-    )
-    # Puede fallar si no hay documentos, pero debe responder
-    assert response.status_code in [status.HTTP_200_OK, status.HTTP_500_INTERNAL_SERVER_ERROR]
-    if response.status_code == status.HTTP_200_OK:
-        data = response.json()
-        assert "answer" in data
-        assert "session_id" in data
+def test_message_is_remembered(client, sample_session_id):
+    for query in ("Me llamo Ada", "¿Cómo me llamo?"):
+        response = client.post(
+            "/api/chat/message", json={"query": query, "session_id": sample_session_id}
+        )
+        assert response.status_code == 200
+
+    history = client.get(f"/api/chat/history/{sample_session_id}").json()
+    assert [m["role"] for m in history["messages"]] == ["user", "assistant"] * 2
+
+    [session] = client.get("/api/chat/sessions?limit=5").json()["sessions"]
+    assert session["message_count"] == 4
+
+    assert client.delete(f"/api/chat/history/{sample_session_id}").status_code == 200
+    assert client.get(f"/api/chat/history/{sample_session_id}").json()["total"] == 0
+    assert client.delete("/api/chat/sessions/cleanup-empty").json()["deleted_count"] == 1
 
 
-def test_list_sessions(client):
-    """Test listar sesiones."""
-    response = client.get("/api/chat/sessions")
-    assert response.status_code == status.HTTP_200_OK
-    data = response.json()
-    assert "sessions" in data
-    assert "total" in data
-    assert isinstance(data["sessions"], list)
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"query": "", "session_id": "s"},
+        {"query": "   ", "session_id": "s"},
+        {"query": "Hola"},
+        {"query": "Hola", "session_id": ""},
+    ],
+)
+def test_invalid_message_is_rejected(client, body):
+    assert client.post("/api/chat/message", json=body).status_code == 422
 
 
-def test_get_conversation_history(client, sample_session_id):
-    """Test obtener historial de conversación."""
-    response = client.get(f"/api/chat/history/{sample_session_id}")
-    assert response.status_code == status.HTTP_200_OK
-    data = response.json()
-    assert "session_id" in data
-    assert "messages" in data
-    assert "total" in data
-    assert isinstance(data["messages"], list)
-
+@pytest.mark.parametrize(
+    "method, path, attribute",
+    [
+        ("post", "/api/chat/message", "chat"),
+        ("get", "/api/chat/history/s", "get_conversation_history"),
+        ("delete", "/api/chat/history/s", "clear_conversation"),
+        ("get", "/api/chat/sessions", "list_sessions"),
+    ],
+)
+def test_service_errors_become_500(client, method, path, attribute):
+    service = MagicMock()
+    getattr(service, attribute).side_effect = RuntimeError("boom")
+    app.dependency_overrides[get_chat_service] = lambda: service
+    try:
+        kwargs = {"json": {"query": "Hola", "session_id": "s"}} if method == "post" else {}
+        assert getattr(client, method)(path, **kwargs).status_code == 500
+    finally:
+        app.dependency_overrides.clear()
