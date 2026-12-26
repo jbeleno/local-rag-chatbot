@@ -13,7 +13,7 @@ step() {
 
 # A server of its own in a temporary folder. It listens on no port, so it cannot meet another one
 start_postgres() {
-  pg_ctl=$(command -v pg_ctl || ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | tail -1)
+  pg_ctl=$(command -v pg_ctl || ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | tail -1 || true)
   if [ -z "$pg_ctl" ]; then
     echo "Falta PostgreSQL. Instálalo o pon una base desechable en TEST_DATABASE_URL." >&2
     exit 1

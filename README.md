@@ -169,7 +169,7 @@ uv run pytest                                   # sin Ollama ni descargas
 node --test ../frontend/tests/*.test.js         # Node 22 o superior
 ```
 
-Antes de publicar, todo de una vez: estilo, tipos, tests con SQLite y PostgreSQL, interfaz, navegador y calidad de la búsqueda.
+Antes de publicar, todo de una vez, desde la raíz del repo: estilo, tipos, tests con SQLite y PostgreSQL, interfaz, navegador y calidad de la búsqueda.
 
 ```bash
 ./check.sh
