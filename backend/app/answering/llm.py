@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypeVar
 
 Role = Literal["system", "user", "assistant"]
 
@@ -23,6 +23,23 @@ class Usage:
     cost: float | None = None
     # The answer reached the limit of tokens before its end
     is_cut: bool = False
+
+    def __add__(self, later: "Usage") -> "Usage":
+        """What two requests spent together."""
+        return Usage(
+            _total(self.input_tokens, later.input_tokens),
+            _total(self.output_tokens, later.output_tokens),
+            _total(self.cost, later.cost),
+            later.is_cut,
+        )
+
+
+_Number = TypeVar("_Number", int, float)
+
+
+def _total(one: _Number | None, other: _Number | None) -> _Number | None:
+    known = [n for n in (one, other) if n is not None]
+    return sum(known[1:], known[0]) if known else None
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,9 +1,9 @@
 """What the model reads. The sources are untrusted text and are marked as such."""
 
 import re
-import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
+from hashlib import sha256
 
 from app.answering.llm import Turn
 from app.answering.web_search import WebResult
@@ -107,8 +107,11 @@ def build_turns(
     hybrid: bool,
 ) -> list[Turn]:
     texts = TEXTS[language]
-    # A random mark per question: a document cannot guess it to fake the end of its own text
-    mark = secrets.token_hex(4)
+    mark = _mark(
+        question,
+        *(f"{p.filename} {p.section} {p.text}" for p in passages),
+        *(f"{r.title} {r.snippet}" for r in web_results),
+    )
     sources = [_source(n, p.filename, p.section, p.text, mark) for n, p in enumerate(passages, 1)]
     sources += [
         _source(n, f"{texts.web}: {r.title}", "", r.snippet, mark)
@@ -124,6 +127,16 @@ def build_turns(
     ]
 
 
+def _mark(*texts: str) -> str:
+    """The same for the same texts, so that the same question gets the same answer. It is in none
+    of them: a source cannot fake its own end."""
+    everything = "\n".join(texts)
+    mark = sha256(everything.encode()).hexdigest()[:8]
+    while mark in everything:
+        mark = sha256(mark.encode()).hexdigest()[:8]
+    return mark
+
+
 def _source(number: int, name: str, section: str, text: str, mark: str) -> str:
     heading = neutralize(f"{name} › {section}" if section else name).replace("\n", " ")
     label = heading.replace('"', "'")
@@ -136,5 +149,17 @@ def neutralize(text: str) -> str:
 
 def says_not_found(answer: str) -> bool:
     """The model used the agreed sentence, with or without quotes and accents."""
-    start = re.sub(r"[^a-z ]", "", fold(answer)).strip()
-    return start.startswith(("no esta en tus documentos", "that is not in your documents"))
+    return _plain(answer).startswith(_NOT_FOUND)
+
+
+def may_say_not_found(start: str) -> bool:
+    """What is written so far is the agreed sentence, or may still become it."""
+    start = _plain(start)
+    return start.startswith(_NOT_FOUND) or any(s.startswith(start) for s in _NOT_FOUND)
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z ]", "", fold(text)).strip()
+
+
+_NOT_FOUND = tuple(_plain(texts.not_found) for texts in TEXTS.values())

@@ -27,6 +27,13 @@ def test_an_unrelated_question_is_not_relevant(add, retriever):
     assert not result.library_is_empty
 
 
+def test_passages_far_below_the_best_are_left_out(add, retriever):
+    """They distract small models, which then say that the answer is not there."""
+    add("a.md", "# Perros\n\nEntran atados.\n\n# Piscina\n\nAbre en junio.")
+    assert [p.section for p in retriever.search("¿entran los perros?").passages] == ["Perros"]
+    assert len(retriever.search("capital de Australia").passages) == 2
+
+
 def test_an_empty_library_says_so(retriever):
     assert retriever.search("hola").library_is_empty
 
@@ -111,7 +118,7 @@ def test_a_document_that_changes_while_the_index_loads(
         return load(version_id)
 
     monkeypatch.setattr(retriever._index, "_load_segment", change_then_load)
-    texts = [p.text for p in retriever.search("¿cuánto es la fianza?").passages]
+    texts = [p.text for p in retriever.search("¿fianza y garaje?").passages]
     expected = {"El garaje cuesta diez euros."}
     if change == "replaced":
         expected.add("La fianza son tres meses.")

@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from app.answering.llm import Turn
+from app.answering.llm import Turn, Usage
 from app.answering.service import Answer, Sources
 
 
@@ -55,6 +55,56 @@ def test_not_found_is_decided_by_the_whole_answer(services, add, model, reply, f
     model.reply = reply
     answer = ask(services, "¿Cuánto es la fianza?")
     assert (answer.found, bool(answer.citations)) == (found, cited)
+
+
+NOT_FOUND = "No está en tus documentos."
+
+
+@pytest.fixture
+def replies(add, model, monkeypatch):
+    """Two passages about the question, and what the model says each time it is asked."""
+    add("piso.md", "# Fianza\n\nSon dos meses.\n\n# Devolución de la fianza\n\nEn treinta días.")
+    said: list[str] = []
+
+    async def stream(turns):
+        model.calls.append(turns)
+        for word in said[len(model.calls) - 1].split(" "):
+            yield f"{word} "
+        yield Usage(100, 5)
+
+    monkeypatch.setattr(model, "stream", stream)
+    return said
+
+
+def test_before_giving_up_the_best_passage_is_read_alone(services, model, replies):
+    """Small models overlook an answer among several passages."""
+    replies += [NOT_FOUND, "Son dos meses."]
+
+    async def run():
+        writer = services.providers.choose()
+        return [e async for e in services.answerer.stream("¿Cuánto es la fianza?", writer)]
+
+    sources, *words, answer = asyncio.run(run())
+    assert len(sources.passages) == 2
+    assert "".join(words).strip() == "Son dos meses."
+    assert (answer.text, answer.found) == ("Son dos meses [1].", True)
+    assert answer.usage == Usage(200, 10)
+    first, second = (turns[-1].content for turns in model.calls)
+    assert ("dos meses" in first, "treinta" in first) == (True, True)
+    assert ("dos meses" in second, "treinta" in second) == (True, False)
+
+
+def test_what_is_not_there_is_said_once(services, model, replies):
+    replies += [NOT_FOUND, NOT_FOUND]
+    answer = ask(services, "¿Qué color tiene la fianza?")
+    assert (answer.text, answer.found) == (NOT_FOUND, False)
+    assert len(answer.sources.passages) == 2
+
+
+def test_a_found_answer_is_asked_only_once(services, model, replies):
+    replies += ["No hay que pagar más: son dos meses."]
+    assert ask(services, "¿Cuánto es la fianza?").found
+    assert len(model.calls) == 1
 
 
 def test_an_invented_figure_is_reported(services, add, model):

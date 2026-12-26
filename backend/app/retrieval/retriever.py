@@ -23,6 +23,8 @@ class RetrieverOptions:
     candidates: int = 12
     limit: int = 5
     min_relevance: float = 0.06
+    # Passages far below the best one only distract the model
+    min_share_of_best: float = 0.15
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,8 +61,10 @@ class Retriever:
         )
         ranked = self._rank(query, candidates)
         best = ranked[0].relevance if ranked else 0.0
+        enough = best * self._options.min_share_of_best
         return SearchResult(
-            ranked[: self._options.limit], is_relevant=best >= self._options.min_relevance
+            [p for p in ranked[: self._options.limit] if p.relevance >= enough],
+            is_relevant=best >= self._options.min_relevance,
         )
 
     def _rank(self, query: str, candidates: list[Candidate]) -> list[Passage]:

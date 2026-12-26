@@ -9,7 +9,7 @@ from typing import Literal
 from app.answering.citations import Citation, best_quote, cite, split_sentences
 from app.answering.figures import unsupported_figures
 from app.answering.llm import ModelError, Responder, Turn, Usage, Writer
-from app.answering.prompts import TEXTS, build_turns, says_not_found
+from app.answering.prompts import TEXTS, build_turns, may_say_not_found, says_not_found
 from app.answering.web_search import WebResult, WebSearch
 from app.retrieval.language import Language, detect_language
 from app.retrieval.retriever import Retriever
@@ -68,21 +68,32 @@ class Answerer:
             yield text
             yield Answer(text, sources, found=False)
             return
-        turns = build_turns(
-            question, sources.passages, web_results, history, language, hybrid=hybrid
-        )
-        written, usage = "", None
-        # Closing it is what stops the provider, and its bill, when the user stops the answer
-        async with aclosing(writer.model.stream(turns)) as parts:
-            async for part in parts:
-                if isinstance(part, Usage):
-                    usage = part
-                else:
+        # Small models overlook an answer among several passages: before saying that it is not
+        # there, the best one is read alone
+        looks = [passages] if hybrid or len(passages) == 1 else [passages, passages[:1]]
+        usage: Usage | None = None
+        for look in looks:
+            turns = build_turns(question, look, web_results, history, language, hybrid=hybrid)
+            written, is_held = "", not hybrid
+            # Closing it is what stops the provider, and its bill, when the user stops the answer
+            async with aclosing(writer.model.stream(turns)) as parts:
+                async for part in parts:
+                    if isinstance(part, Usage):
+                        usage = usage + part if usage else part
+                        continue
                     written += part
-                    yield part
-        if not written.strip():
-            raise ModelError("empty_answer", "The model finished without writing an answer")
-        yield replace(check(written, sources), usage=usage)
+                    if is_held and may_say_not_found(written):
+                        continue
+                    yield written if is_held else part
+                    is_held = False
+            if not written.strip():
+                raise ModelError("empty_answer", "The model finished without writing an answer")
+            answer = check(written, sources)
+            if answer.found or not is_held:
+                break
+        if is_held:
+            yield written
+        yield replace(answer, usage=usage)
 
     async def ask(
         self, question: str, writer: Writer, history: Sequence[Turn] = (), mode: Mode = "docs"

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # Ollama
     llm_model: str = "qwen2.5:7b"
     ollama_base_url: str = "http://localhost:11434"
-    llm_temperature: float = 0.2
+    llm_temperature: float = 0
     llm_top_p: float = 0.9
     llm_max_tokens: int = Field(default=800, gt=0)
     llm_num_ctx: int = Field(default=8192, gt=0)
