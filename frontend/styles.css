@@ -209,6 +209,10 @@ body {
     50% { opacity: 0.5; }
 }
 
+.mobile-nav {
+    display: none;
+}
+
 /* ============================================
    CONTENEDOR PRINCIPAL
    ============================================ */
@@ -1188,77 +1192,95 @@ body {
    RESPONSIVE
    ============================================ */
 @media (max-width: 1024px) {
-    .main-container {
-        grid-template-columns: 280px 1fr 0px;
+    body {
+        height: 100dvh;
     }
-    
-    .main-container.sources-expanded {
-        grid-template-columns: 280px 1fr 320px;
-    }
-}
 
-@media (max-width: 768px) {
+    .header {
+        padding: 0.75rem 1rem;
+    }
+
     .header-content {
-        flex-direction: column;
-        align-items: flex-start;
+        gap: 0.75rem;
     }
 
     .header-controls {
         width: 100%;
-        justify-content: space-between;
+        gap: 0.5rem;
     }
 
     .mode-selector {
         flex: 1;
     }
 
+    .mode-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .mobile-nav {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+    }
+
+    .mobile-nav button {
+        flex: 1;
+        padding: 0.5rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 0.875rem;
+        cursor: pointer;
+    }
+
+    /* The side panels leave the grid flow, so the chat needs the only column */
     .main-container {
-        grid-template-columns: 0px 0px 1fr 0px !important;
+        position: relative;
+        grid-template-columns: minmax(0, 1fr) !important;
     }
 
-    .chats-sidebar {
-        position: fixed;
-        left: 0;
-        top: 80px;
-        height: calc(100vh - 80px);
-        z-index: 60;
-        transform: translateX(-100%);
+    .sidebar,
+    .sources-panel {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: min(320px, 85vw);
+        z-index: 50;
+        visibility: hidden;
         box-shadow: var(--shadow-lg);
-        width: 250px;
-    }
-
-    .chats-sidebar.open {
-        transform: translateX(0);
     }
 
     .sidebar {
-        position: fixed;
         left: 0;
-        top: 80px;
-        height: calc(100vh - 80px);
-        z-index: 50;
         transform: translateX(-100%);
-        box-shadow: var(--shadow-lg);
-    }
-
-    .sidebar.open {
-        transform: translateX(0);
     }
 
     .sources-panel {
-        position: fixed;
         right: 0;
-        top: 80px;
-        height: calc(100vh - 80px);
-        z-index: 50;
         transform: translateX(100%);
-        box-shadow: var(--shadow-lg);
     }
 
+    .sidebar.open,
     .sources-panel.open {
+        visibility: visible;
         transform: translateX(0);
     }
 
+    .chat-input {
+        font-size: 16px;
+    }
+
+    .chat-input::placeholder {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+}
+
+@media (max-width: 768px) {
     .message {
         max-width: 85%;
     }
@@ -1274,10 +1296,6 @@ body {
         font-size: 1.25rem;
     }
 
-    .mode-text {
-        display: none;
-    }
-
     .status-item {
         font-size: 0.75rem;
     }
@@ -1288,3 +1306,10 @@ body {
     }
 }
 
+
+/* Touch screens have no hover to reveal the delete button */
+@media (hover: none) {
+    .chat-item-actions {
+        display: flex;
+    }
+}

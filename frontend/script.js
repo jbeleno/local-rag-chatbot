@@ -55,7 +55,26 @@ async function initializeApp() {
 // ============================================
 // EVENT LISTENERS
 // ============================================
+const mobileLayout = window.matchMedia('(max-width: 1024px)');
+
+// On narrow screens the side panels are drawers, one open at a time
+function toggleDrawer(id) {
+    document.querySelectorAll('.sidebar, .sources-panel').forEach(panel => {
+        panel.classList.toggle('open', panel.id === id && !panel.classList.contains('open'));
+    });
+}
+
+function closeDrawers() {
+    toggleDrawer(null);
+}
+
 function setupEventListeners() {
+    document.querySelectorAll('.mobile-nav button').forEach(button => {
+        button.addEventListener('click', () => toggleDrawer(button.dataset.drawer));
+    });
+    document.getElementById('chatContainer').addEventListener('click', closeDrawers);
+    document.getElementById('chatInput').addEventListener('focus', closeDrawers);
+
     // Selector de modo
     document.getElementById('modeDocs').addEventListener('click', () => toggleMode('docs'));
     document.getElementById('modeHybrid').addEventListener('click', () => toggleMode('hybrid'));
@@ -114,11 +133,7 @@ function setupEventListeners() {
     dropZone.addEventListener('drop', (e) => {
         e.preventDefault();
         dropZone.classList.remove('drag-over');
-        const files = Array.from(e.dataTransfer.files).filter(file => 
-            file.type === 'application/pdf' || 
-            file.type === 'text/plain' || 
-            file.name.endsWith('.docx')
-        );
+        const files = Array.from(e.dataTransfer.files);
         if (files.length > 0) {
             handleFileUpload(files);
         }
@@ -247,7 +262,7 @@ function appendMessage(type, content, metadata = {}, autoScroll = true) {
         messageDiv.innerHTML = `
             <div class="message-content">${escapeHtml(content)}</div>
             <div class="message-footer">
-                <span class="message-time">${getCurrentTime()}</span>
+                <span class="message-time">${formatTime(metadata.createdAt)}</span>
             </div>
         `;
     } else {
@@ -265,7 +280,7 @@ function appendMessage(type, content, metadata = {}, autoScroll = true) {
             </div>
             <div class="message-content">${formattedContent}</div>
             <div class="message-footer">
-                <span class="message-time">${getCurrentTime()}</span>
+                <span class="message-time">${formatTime(metadata.createdAt)}</span>
                 <div class="message-actions">
                     <button class="message-action" onclick="copyToClipboard(this)" title="Copiar">
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -314,9 +329,9 @@ function escapeAttr(text) {
     return escapeHtml(text).replace(/"/g, '&quot;');
 }
 
-function getCurrentTime() {
-    const now = new Date();
-    return now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+function formatTime(isoDate) {
+    const date = isoDate ? new Date(isoDate) : new Date();
+    return date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }
 
 function copyToClipboard(button) {
@@ -392,8 +407,7 @@ function getFileIcon(filename) {
     const icons = {
         'pdf': '•',
         'txt': '•',
-        'docx': '•',
-        'doc': '•'
+        'docx': '•'
     };
     return icons[ext] || '•';
 }
@@ -408,7 +422,7 @@ async function handleFileUpload(files) {
         
         // Validate file type
         if (!isValidFileType(file)) {
-            showNotification(`Invalid file type: ${file.name}`, 'error');
+            showNotification(`${file.name}: ${t('unsupportedFormat')}`, 'error', 6000);
             continue;
         }
         
@@ -477,12 +491,10 @@ async function waitForNewDocument(previousCount, attempts = 60) {
 }
 
 function isValidFileType(file) {
-    const validTypes = ['application/pdf', 'text/plain'];
     const validExtensions = ['.pdf', '.txt', '.docx'];
     const fileName = file.name.toLowerCase();
     
-    return validTypes.includes(file.type) || 
-           validExtensions.some(ext => fileName.endsWith(ext));
+    return validExtensions.some(ext => fileName.endsWith(ext));
 }
 
 async function deleteDocument(documentId) {
@@ -578,6 +590,8 @@ function updateSourcesPanel(data) {
 }
 
 function toggleSourcesPanel() {
+    if (mobileLayout.matches) return closeDrawers();
+
     const panel = document.getElementById('sourcesPanel');
     const mainContainer = document.querySelector('.main-container');
     const toggle = document.getElementById('sourcesToggle');
@@ -590,6 +604,8 @@ function toggleSourcesPanel() {
 }
 
 function toggleSidebar() {
+    if (mobileLayout.matches) return closeDrawers();
+
     const sidebar = document.getElementById('sidebar');
     const mainContainer = document.querySelector('.main-container');
     const toggle = document.getElementById('sidebarToggle');
@@ -724,6 +740,7 @@ function renderChatsList() {
 }
 
 async function selectChat(sessionId) {
+    closeDrawers();
     if (currentSessionId === sessionId) return;
     
     currentSessionId = sessionId;
@@ -764,8 +781,9 @@ async function loadChatHistory(sessionId) {
         // Mostrar mensajes
         data.messages.forEach(msg => {
             const metadata = msg.metadata || {};
-            appendMessage(msg.role, msg.content, {
-                sources: metadata.sources || []
+            appendMessage(msg.role === 'assistant' ? 'bot' : msg.role, msg.content, {
+                sources: metadata.sources || [],
+                createdAt: msg.created_at
             }, false); // false = no hacer scroll automático
         });
         
@@ -820,6 +838,7 @@ async function deleteChat(sessionId, event) {
 }
 
 function createNewChat() {
+    closeDrawers();
     currentSessionId = null;
     const chatContainer = document.getElementById('chatContainer');
     
@@ -855,19 +874,14 @@ function createNewChat() {
 }
 
 function toggleChatsSidebar() {
+    if (mobileLayout.matches) return closeDrawers();
+
     const mainContainer = document.querySelector('.main-container');
-    const chatsSidebar = document.getElementById('chatsSidebar');
     const toggle = document.getElementById('chatsSidebarToggle');
     
-    // En móviles, usar clase 'open' para mostrar/ocultar
-    if (window.innerWidth <= 768) {
-        chatsSidebar.classList.toggle('open');
-    } else {
-        mainContainer.classList.toggle('chats-collapsed');
-    }
+    mainContainer.classList.toggle('chats-collapsed');
     
-    const isCollapsed = mainContainer.classList.contains('chats-collapsed') || 
-                       (window.innerWidth <= 768 && !chatsSidebar.classList.contains('open'));
+    const isCollapsed = mainContainer.classList.contains('chats-collapsed');
     toggle.querySelector('span').textContent = isCollapsed ? '▶' : '‹';
 }
 
