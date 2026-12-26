@@ -1,4 +1,5 @@
 """Chat endpoints with memory."""
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -23,6 +24,19 @@ def test_message_is_remembered(client, sample_session_id):
     assert client.delete(f"/api/chat/history/{sample_session_id}").status_code == 200
     assert client.get(f"/api/chat/history/{sample_session_id}").json()["total"] == 0
     assert client.delete("/api/chat/sessions/cleanup-empty").json()["deleted_count"] == 1
+
+
+def test_timestamps_carry_their_offset(client, sample_session_id):
+    client.post("/api/chat/message", json={"query": "Hola", "session_id": sample_session_id})
+
+    [session] = client.get("/api/chat/sessions").json()["sessions"]
+    messages = client.get(f"/api/chat/history/{sample_session_id}").json()["messages"]
+    stamps = [session["created_at"], session["updated_at"], *(m["created_at"] for m in messages)]
+
+    for stamp in stamps:
+        parsed = datetime.fromisoformat(stamp)
+        assert parsed.utcoffset() == timedelta(0)
+        assert abs(datetime.now(timezone.utc) - parsed) < timedelta(minutes=1)
 
 
 @pytest.mark.parametrize(

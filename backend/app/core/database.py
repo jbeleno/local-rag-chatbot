@@ -68,6 +68,8 @@ def init_database():
             database_url,
             pool_size=settings.POSTGRES_POOL_MIN_CONN,
             max_overflow=settings.POSTGRES_POOL_MAX_CONN - settings.POSTGRES_POOL_MIN_CONN,
+            # Naive UTC values are written; the server must not read them as local time
+            connect_args={"options": "-c timezone=utc"},
             pool_pre_ping=True,  # Verificar conexiones antes de usarlas
             echo=False  # Cambiar a True para ver queries SQL
         )

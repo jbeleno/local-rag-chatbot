@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.database_models import Message as MessageModel
 from app.models.database_models import Session as SessionModel
-from app.models.database_models import utcnow
+from app.models.database_models import iso_utc, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +187,7 @@ class MemoryService:
                         "role": msg.role,
                         "content": msg.content,
                         "metadata": msg.message_metadata,
-                        "created_at": msg.created_at.isoformat() if msg.created_at else ""
+                        "created_at": iso_utc(msg.created_at) if msg.created_at else ""
                     })
                 
                 return result
@@ -332,8 +332,8 @@ class MemoryService:
                     if message_count > 0:
                         sessions.append({
                             "session_id": session_id,
-                            "created_at": created_at.isoformat() if created_at else "",
-                            "updated_at": updated_at.isoformat() if updated_at else "",
+                            "created_at": iso_utc(created_at) if created_at else "",
+                            "updated_at": iso_utc(updated_at) if updated_at else "",
                             "message_count": message_count
                         })
                 

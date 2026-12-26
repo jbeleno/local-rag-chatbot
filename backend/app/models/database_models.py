@@ -16,6 +16,13 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def iso_utc(value: datetime) -> str:
+    """ISO 8601 with offset; SQLite hands back naive values that are UTC."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
+
+
 class Session(Base):
     """Modelo para sesiones de conversación."""
     
