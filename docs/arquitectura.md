@@ -165,7 +165,7 @@ erDiagram
 |---|---|
 | Índice exacto en memoria en vez de una base vectorial | Con miles de fragmentos la búsqueda tarda milisegundos, y un solo almacén no se descuadra al borrar |
 | ONNX Runtime en vez de PyTorch | Mismos resultados, una fracción de la memoria y de la instalación |
-| Una dependencia para Anthropic y ninguna para los demás | Su SDK sigue los cambios de su API; el formato de OpenAI lo hablan diez servidores con pequeñas diferencias que el catálogo describe |
+| Una dependencia para Anthropic y ninguna para los demás | Su SDK sigue los cambios de su API; el formato de OpenAI es sencillo, y el catálogo describe en qué se aparta cada servidor |
 | No usar la sesión de Claude Code ni de Codex | Las condiciones de Anthropic no lo permiten; y son agentes que leen el disco y ejecutan órdenes, con texto de documentos que no es de fiar |
 | Interfaz sin framework ni compilación | Una pantalla; se abre y se edita sin herramientas |
 | Interfaz y API en el mismo origen, sin CORS | Otra web abierta en el navegador no puede leer los documentos |
