@@ -13,18 +13,21 @@ step() {
 
 # A server of its own in a temporary folder. It listens on no port, so it cannot meet another one
 start_postgres() {
-  local bin
-  bin=$(command -v pg_ctl || ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | tail -1)
-  if [ -z "$bin" ]; then
+  pg_ctl=$(command -v pg_ctl || ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | tail -1)
+  if [ -z "$pg_ctl" ]; then
     echo "Falta PostgreSQL. Instálalo o pon una base desechable en TEST_DATABASE_URL." >&2
     exit 1
   fi
-  bin=$(dirname "$bin")
-  folder=$(mktemp -d /tmp/rag-check.XXXXXX)
-  trap '"$bin/pg_ctl" -D "$folder/db" -m immediate stop >/dev/null || true; rm -rf "$folder"' EXIT
-  "$bin/initdb" -D "$folder/db" -U postgres -A trust -E UTF8 >/dev/null
-  "$bin/pg_ctl" -D "$folder/db" -l "$folder/log" -o "-c listen_addresses= -k $folder" -w start >/dev/null
-  export TEST_DATABASE_URL="postgresql://postgres@/postgres?host=$folder"
+  pg_folder=$(mktemp -d /tmp/rag-check.XXXXXX)
+  trap stop_postgres EXIT
+  "$pg_ctl" -D "$pg_folder/db" -s initdb -o "-U postgres -A trust -E UTF8" >/dev/null
+  "$pg_ctl" -D "$pg_folder/db" -l "$pg_folder/log" -s -w -o "-c listen_addresses= -k $pg_folder" start
+  export TEST_DATABASE_URL="postgresql://postgres@/postgres?host=$pg_folder"
+}
+
+stop_postgres() {
+  "$pg_ctl" -D "$pg_folder/db" -m immediate -s stop || true
+  rm -rf "$pg_folder"
 }
 
 step uv sync --locked --group e2e
