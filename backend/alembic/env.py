@@ -1,10 +1,8 @@
-from logging.config import fileConfig
 import sys
-import os
+from logging.config import fileConfig
 from pathlib import Path
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
@@ -21,21 +19,12 @@ if config.config_file_name is not None:
 backend_dir = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(backend_dir))
 
-# Cambiar al directorio raíz del proyecto para que pydantic-settings encuentre el .env
-project_root = backend_dir.parent
-original_cwd = os.getcwd()
-os.chdir(project_root)
-
-# Importar configuración y modelos (después de cambiar el directorio)
-from app.core.config import settings
-from app.core.database import Base, get_database_url
-from app.models import database_models, document_models  # noqa: F401
+# Importar configuración y modelos
+from app.core.database import Base, get_database_url  # noqa: E402
+from app.models import database_models, document_models  # noqa: E402,F401
 
 # Usar la URL de la base de datos de la configuración
 config.set_main_option("sqlalchemy.url", get_database_url())
-
-# Restaurar el directorio original
-os.chdir(original_cwd)
 
 # add your model's MetaData object here
 # for 'autogenerate' support

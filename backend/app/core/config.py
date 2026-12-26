@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     """Application configuration loaded from .env / environment variables."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Repo root first; a .env in the working directory overrides it
+        env_file=(Path(__file__).resolve().parents[3] / ".env", ".env"),
         case_sensitive=True,
         extra="ignore",
     )
