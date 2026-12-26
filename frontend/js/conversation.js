@@ -8,7 +8,11 @@ const NEAR_BOTTOM = 80;
 // After a stop, the server needs a moment to save what was written
 const SAVE_MS = 400;
 
-const newSessionId = () => `session_${crypto.randomUUID()}`;
+// Not randomUUID: it only exists over https or on localhost
+const newSessionId = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `session_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+};
 
 /** The current chat: its messages, the answer in progress and how to stop it. */
 export class Conversation {

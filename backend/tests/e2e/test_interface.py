@@ -172,3 +172,12 @@ def test_stopping_before_the_first_word_gives_the_question_back(page, model, mon
     expect(page.locator("#question")).to_have_value(QUESTION)
     expect(page.locator(".question")).to_have_count(0)
     expect(page.get_by_role("button", name=re.compile("Enviar"))).to_be_enabled()
+
+
+def test_it_also_works_from_another_device(page, server):
+    """Without https nor localhost, browsers take away some functions."""
+    page.goto(server.replace("127.0.0.1", "rag.test"))
+    upload_ready(page)
+    ask(page)
+    expect(page.locator(".answer-foot")).to_be_visible()
+    assert not page.evaluate("isSecureContext")

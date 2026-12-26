@@ -11,17 +11,24 @@ from playwright import sync_api
 
 from app.main import create_app
 
+# How another device of the network would open the app: plain http and not localhost
+OTHER_NAME = "rag.test"
+
 
 @pytest.fixture(scope="session")
 def browser() -> Iterator[sync_api.Browser]:
     with sync_api.sync_playwright() as playwright:
-        browser = playwright.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL"))
+        browser = playwright.chromium.launch(
+            channel=os.environ.get("BROWSER_CHANNEL"),
+            args=[f"--host-resolver-rules=MAP {OTHER_NAME} 127.0.0.1"],
+        )
         yield browser
         browser.close()
 
 
 @pytest.fixture
 def server(settings, models) -> Iterator[str]:
+    settings.allowed_hosts = [*settings.allowed_hosts, OTHER_NAME]
     config = uvicorn.Config(create_app(settings, models), port=0, log_level="warning")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run)

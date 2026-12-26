@@ -115,7 +115,8 @@ export class AnswerView {
   }
 
   foot() {
-    const copy = iconButton('copy', t('copy'), () => this.copy(copy));
+    // Over plain http from another device, the browser offers no clipboard
+    const copy = navigator.clipboard && iconButton('copy', t('copy'), () => this.copy(copy));
     return el('div', { class: 'answer-foot' }, copy, formatDate(this.answer.createdAt));
   }
 

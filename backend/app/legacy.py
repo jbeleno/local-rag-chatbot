@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.documents.library import Library
+from app.documents.validation import clean_filename
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ def import_legacy_documents(library: Library, documents_dir: Path, chroma_dir: P
         path = originals.get(document_id)
         if path is None:
             continue
-        library.add(filename, path.read_bytes(), uploaded_at)
+        library.add(clean_filename(filename), path.read_bytes(), uploaded_at)
         path.unlink()
         imported += 1
     if imported:
