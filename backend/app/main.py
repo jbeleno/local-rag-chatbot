@@ -39,6 +39,9 @@ def create_app(settings: Settings | None = None, models: Models | None = None) -
         version=settings.api_version,
         description="Answers questions about your own documents with a local model",
         lifespan=lifespan,
+        # frontend/docs has them, with the exact version of what it loads
+        docs_url=None,
+        redoc_url=None,
         # Clients may post JSON without a Content-Type header
         strict_content_type=False,
     )

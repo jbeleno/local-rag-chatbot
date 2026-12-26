@@ -1,5 +1,7 @@
 """Another website open in the same browser must not reach the documents."""
 
+import re
+
 import pytest
 
 QUESTION = {"query": "hola"}
@@ -45,6 +47,16 @@ def test_only_the_pages_carry_the_content_policy(client):
     assert "script-src 'self'" in policy
     assert "unsafe" not in policy
     assert "content-security-policy" not in client.get("/docs").headers
+
+
+def test_what_the_api_docs_load_from_outside_cannot_change(client):
+    """That page shares its origin with the documents."""
+    page = client.get("/docs").text
+    outside = re.findall(r"<(?:script|link)[^>]*https://[^>]*>", page)
+    assert len(outside) == 2
+    for tag in outside:
+        assert 'integrity="sha384-' in tag
+        assert re.search(r"@\d+\.\d+\.\d+/", tag)
 
 
 @pytest.mark.parametrize("site", ["cross-site", "same-site"])

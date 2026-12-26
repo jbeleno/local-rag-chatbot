@@ -21,7 +21,7 @@ _HEADERS = {
     "X-Frame-Options": "DENY",
 }
 # The interactive docs load scripts from a CDN, and the browser's PDF viewer needs its own
-_WITHOUT_POLICY = ("/docs", "/redoc", "/api/")
+_WITHOUT_POLICY = ("/docs", "/api/")
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; "
