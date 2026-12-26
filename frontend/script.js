@@ -447,7 +447,7 @@ async function handleFileUpload(files) {
             progressText.textContent = `${file.name} ${t('documentUploaded')}`;
             
             // Update list
-            await loadDocuments();
+            await waitForNewDocument(documents.length);
             
             showNotification(`${t('documentUploaded')}: ${file.name}`, 'success');
             
@@ -465,6 +465,15 @@ async function handleFileUpload(files) {
     
     // Limpiar input
     document.getElementById('fileInput').value = '';
+}
+
+// The upload answers before the file is indexed
+async function waitForNewDocument(previousCount, attempts = 60) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+        await loadDocuments();
+        if (documents.length > previousCount) return;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
 }
 
 function isValidFileType(file) {
