@@ -1,106 +1,162 @@
-"""Global pytest fixtures. No Ollama, no model downloads, no network."""
+"""Global fixtures. No Ollama, no model downloads, no network."""
+
 import os
-import tempfile
 import zlib
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
-_TMP = Path(tempfile.mkdtemp(prefix="rag-tests-"))
-os.environ["CHROMA_PERSIST_DIR"] = str(_TMP / "chroma")
-os.environ["DOCUMENTS_DIR"] = str(_TMP / "documents")
-os.environ["MEMORY_DB_PATH"] = str(_TMP / "memory.db")
-os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
-os.environ["USE_POSTGRES"] = "false"
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
-from types import SimpleNamespace  # noqa: E402
-
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.core import database, dependencies  # noqa: E402
-from app.core.config import settings  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services import rag_service, reranking_service, web_search  # noqa: E402
+from app.answering.llm import ModelError, ModelStatus, Turn
+from app.answering.web_search import WebResult
+from app.core.config import Settings
+from app.documents.library import DocumentSummary
+from app.main import create_app
+from app.retrieval.language import terms
+from app.services import Models, Services
 
 
 class FakeEmbedder:
     """Bag-of-words hashing: texts sharing words end up close."""
 
-    calls: list = []
+    signature = "fake"
 
-    def __init__(self, *args, **kwargs):
-        pass
+    def __init__(self) -> None:
+        self.embedded: list[str] = []
 
-    def encode(self, texts):
-        FakeEmbedder.calls.append(texts)
-        if isinstance(texts, str):
-            return self._vector(texts)
-        return np.array([self._vector(t) for t in texts])
+    def embed_passages(self, texts: list[str]) -> np.ndarray:
+        self.embedded += texts
+        return np.array([self._vector(t) for t in texts], dtype=np.float32)
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self._vector(text)
 
     @staticmethod
-    def _vector(text):
-        vector = np.zeros(64)
-        for word in text.lower().split():
-            vector[zlib.crc32(word.strip("¿?.,").encode()) % 64] += 1
+    def _vector(text: str) -> np.ndarray:
+        vector = np.zeros(256, dtype=np.float32)
+        for term in terms(text):
+            vector[zlib.crc32(term.encode()) % 256] += 1
         return vector / (np.linalg.norm(vector) or 1)
 
 
-class FakeCrossEncoder:
-    def __init__(self, *args, **kwargs):
-        pass
+class FakeReranker:
+    """Shared words, on the scale of the real scores: 50 or more is relevant."""
 
-    def predict(self, pairs):
-        return [len(set(q.lower().split()) & set(c.lower().split())) for q, c in pairs]
-
-
-class FakeOllama:
-    prompts: list = []
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def generate(self, model, prompt, options):
-        FakeOllama.prompts.append(prompt)
-        return SimpleNamespace(response=f"respuesta {len(FakeOllama.prompts)}")
+    def score(self, query: str, passages: list[str]) -> list[float]:
+        wanted = set(terms(query))
+        return [52.0 if wanted & set(terms(p)) else -40.0 for p in passages]
 
 
-class FakeDDGS:
-    queries: list = []
+@dataclass
+class FakeModel:
+    """Answers with ``reply`` word by word, or with the last source if there is none."""
 
-    def text(self, query, max_results):
-        FakeDDGS.queries.append(query)
-        return [{"title": "Resultado", "body": "Dato de internet", "href": "https://example.org"}]
+    reply: str | None = None
+    error: ModelError | None = None
+    fail_after: int | None = None
+    calls: list[list[Turn]] = field(default_factory=list)
+    model_status: ModelStatus = "ready"
+
+    async def stream(self, turns: Sequence[Turn]):
+        self.calls.append(list(turns))
+        if self.error and self.fail_after is None:
+            raise self.error
+        reply = self.reply if self.reply is not None else f"respuesta {len(self.calls)}"
+        for i, word in enumerate(reply.split(" ")):
+            if self.error and i == self.fail_after:
+                raise self.error
+            yield word if i == 0 else f" {word}"
+
+    async def status(self) -> ModelStatus:
+        return self.model_status
+
+    @property
+    def last_prompt(self) -> str:
+        return self.calls[-1][-1].content
 
 
-@pytest.fixture(autouse=True)
-def fakes(monkeypatch, tmp_path):
-    monkeypatch.setattr(rag_service, "SentenceTransformer", FakeEmbedder)
-    monkeypatch.setattr(rag_service.ollama, "Client", FakeOllama)
-    monkeypatch.setattr(reranking_service, "CrossEncoder", FakeCrossEncoder)
-    monkeypatch.setattr(web_search, "DDGS", FakeDDGS)
-    monkeypatch.setattr(settings, "CHROMA_PERSIST_DIR", str(tmp_path / "chroma"))
-    for name in ("_rag_service", "_chat_service", "_document_processor"):
-        monkeypatch.setattr(dependencies, name, None)
-    FakeEmbedder.calls, FakeOllama.prompts, FakeDDGS.queries = [], [], []
-    database.Base.metadata.drop_all(bind=database.engine)
-    database.Base.metadata.create_all(bind=database.engine)
+class FakeWeb:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def search(self, query: str) -> list[WebResult]:
+        self.queries.append(query)
+        return [WebResult("Resultado", "Dato de internet", "https://example.org")]
 
 
 @pytest.fixture
-def client():
-    with TestClient(app) as test_client:
+def database_url(tmp_path: Path) -> str:
+    """A new SQLite file, or the PostgreSQL of TEST_DATABASE_URL, emptied."""
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        return f"sqlite:///{tmp_path / 'memory.db'}"
+    url = url.replace("postgresql://", "postgresql+psycopg://")
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    return url
+
+
+@pytest.fixture
+def settings(tmp_path: Path, database_url: str) -> Settings:
+    return Settings(
+        _env_file=None,
+        DATABASE_URL=database_url,
+        documents_dir=tmp_path / "documents",
+        memory_db_path=tmp_path / "memory.db",
+        chroma_persist_dir=tmp_path / "chroma_db",
+        max_upload_mb=1,
+    )
+
+
+@pytest.fixture
+def model() -> FakeModel:
+    return FakeModel()
+
+
+@pytest.fixture
+def web() -> FakeWeb:
+    return FakeWeb()
+
+
+@pytest.fixture
+def embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
+@pytest.fixture
+def models(embedder: FakeEmbedder, model: FakeModel, web: FakeWeb) -> Models:
+    return Models(embedder, FakeReranker(), model, web)
+
+
+@pytest.fixture
+def client(settings: Settings, models: Models) -> Iterator[TestClient]:
+    with TestClient(create_app(settings, models), base_url="http://localhost") as test_client:
         yield test_client
 
 
 @pytest.fixture
-def rag():
-    return dependencies.get_rag_service()
+def services(client: TestClient) -> Services:
+    return client.app.state.services
 
 
 @pytest.fixture
-def sample_session_id():
-    return "test_session_12345"
+def add(services: Services) -> Callable[..., DocumentSummary]:
+    """Store and index a document right away."""
 
+    def add_document(filename: str, content: str | bytes) -> DocumentSummary:
+        data = content.encode() if isinstance(content, str) else content
+        added = services.library.add(filename, data)
+        if added.needs_indexing:
+            services.indexer.index(added.version_id)
+        document = services.library.get(added.document_id)
+        assert document is not None
+        return document
 
-def chunk(content, document_id="doc1", index=0):
-    return {"content": content, "metadata": {"document_id": document_id, "chunk_index": index}}
+    return add_document

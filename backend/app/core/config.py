@@ -1,84 +1,69 @@
-"""Application configuration using environment variables."""
-from __future__ import annotations
+"""Settings read from environment variables or the ``.env`` at the root of the repo."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND = Path(__file__).resolve().parents[2]
+_REPO = _BACKEND.parent
 
 
 class Settings(BaseSettings):
-    """Application configuration loaded from .env / environment variables."""
-
     model_config = SettingsConfigDict(
-        # Repo root first; a .env in the working directory overrides it
-        env_file=(Path(__file__).resolve().parents[3] / ".env", ".env"),
-        case_sensitive=True,
+        # A .env in the working directory overrides the one at the root
+        env_file=(_REPO / ".env", ".env"),
         extra="ignore",
     )
 
-    # ---------------- Chunking & retrieval ----------------
-    CHUNK_SIZE: int = 700
-    CHUNK_OVERLAP: int = 100
-    TOP_K_RESULTS: int = 4
-    # Relevance threshold for filtering chunks (lower scores = more relevant for cosine distance).
-    RELEVANCE_THRESHOLD: float = 0.8
+    # Ollama
+    llm_model: str = "qwen2.5:7b"
+    ollama_base_url: str = "http://localhost:11434"
+    llm_temperature: float = 0.2
+    llm_top_p: float = 0.9
+    llm_max_tokens: int = Field(default=800, gt=0)
+    llm_num_ctx: int = Field(default=8192, gt=0)
+    llm_keep_alive: str = "30m"
 
-    # ---------------- LLM & embedding models --------------
-    LLM_MODEL: str = "qwen2.5:7b"
-    EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
-    LLM_TEMPERATURE: float = 0.4  # 0.3-0.5 keeps natural paraphrasing without hallucination drift.
-    LLM_TOP_P: float = 0.9
-    LLM_MAX_TOKENS: int = 2048
-    LLM_NUM_CTX: int = 8192  # Context window
+    # Search
+    enable_reranking: bool = True
+    chunk_size: int = Field(default=800, ge=200, le=4000)
+    top_k_results: int = Field(default=5, ge=1, le=20)
+    search_candidates: int = Field(default=12, ge=1, le=100)
+    min_relevance: float = Field(default=0.06, ge=0, le=1)
 
-    # ---------------- Storage paths -----------------------
-    CHROMA_PERSIST_DIR: str = "../data/chroma_db"
-    DOCUMENTS_DIR: str = "../data/documents"
-    MEMORY_DB_PATH: str = "../data/memory.db"  # SQLite fallback when USE_POSTGRES=False
-    COLLECTION_NAME: str = "documents_collection"
+    # Web search, only in hybrid mode
+    web_search_enabled: bool = True
+    web_search_max_results: int = Field(default=4, ge=1, le=20)
 
-    # ---------------- Ollama ------------------------------
-    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    # Storage. Relative paths start at backend/
+    documents_dir: Path = _REPO / "data" / "documents"
+    memory_db_path: Path = _REPO / "data" / "memory.db"
+    chroma_persist_dir: Path = _REPO / "data" / "chroma_db"
+    database_url_setting: str | None = Field(default=None, validation_alias="DATABASE_URL")
+    max_upload_mb: int = Field(default=50, gt=0)
 
-    # ---------------- PostgreSQL (optional, for memory) ---
-    USE_POSTGRES: bool = Field(default=False)
-    DATABASE_URL: Optional[str] = None
-    POSTGRES_POOL_MIN_CONN: int = 1
-    POSTGRES_POOL_MAX_CONN: int = 10
+    # Conversation
+    memory_enabled: bool = True
+    max_history_length: int = Field(default=4, ge=0)
 
-    # ---------------- Web search --------------------------
-    WEB_SEARCH_ENABLED: bool = Field(default=True)
-    WEB_SEARCH_MAX_RESULTS: int = Field(default=6)
+    # Names this server answers to. Add yours to open it from another device
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "[::1]"]
 
-    # ---------------- Conversational memory ---------------
-    MAX_HISTORY_LENGTH: int = Field(default=10)
-    MEMORY_ENABLED: bool = Field(default=True)
+    api_title: str = "Local RAG Chatbot"
+    api_version: str = "2.0.0"
 
-    # ---------------- Advanced RAG ------------------------
-    ENABLE_RERANKING: bool = Field(default=True)
-    ENABLE_QUERY_EXPANSION: bool = Field(default=True)
-    RERANKING_TOP_K: int = Field(default=5)
-    # Chunking strategy: recursive | paragraphs | characters | tokens | adaptive
-    CHUNKING_STRATEGY: str = Field(default="adaptive")
-    ENABLE_CACHE: bool = Field(default=True)
-    CACHE_TTL_SECONDS: int = Field(default=3600)
-    EMBEDDING_BATCH_SIZE: int = Field(default=32)
+    @model_validator(mode="after")
+    def _anchor_paths(self) -> Self:
+        for name in ("documents_dir", "memory_db_path", "chroma_persist_dir"):
+            setattr(self, name, (_BACKEND / getattr(self, name)).resolve())
+        return self
 
-    # ---------------- FastAPI metadata --------------------
-    API_TITLE: str = Field(default="Local RAG Chatbot")
-    API_VERSION: str = Field(default="1.0.0")
-    API_DESCRIPTION: str = Field(
-        default="Fully local RAG chatbot using Ollama, ChromaDB and Sentence-Transformers"
-    )
+    @property
+    def database_url(self) -> str:
+        return self.database_url_setting or f"sqlite:///{self.memory_db_path}"
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        # Ensure data directories exist on first import.
-        Path(self.DOCUMENTS_DIR).mkdir(parents=True, exist_ok=True)
-        Path(self.CHROMA_PERSIST_DIR).mkdir(parents=True, exist_ok=True)
-
-
-# Global configuration instance
-settings = Settings()
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024

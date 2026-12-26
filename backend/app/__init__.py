@@ -1,2 +1,1 @@
 """Aplicación Chatbot RAG Local."""
-

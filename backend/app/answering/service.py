@@ -1,0 +1,104 @@
+"""One question, one answer: search, ask the model and check what it said."""
+
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from app.answering.citations import Citation, best_quote, cite, unsupported_figures
+from app.answering.llm import LanguageModel, Turn
+from app.answering.prompts import TEXTS, build_turns, says_not_found
+from app.answering.web_search import WebResult, WebSearch
+from app.retrieval.language import Language, detect_language
+from app.retrieval.retriever import Retriever
+from app.retrieval.store import Passage
+
+Mode = Literal["docs", "hybrid"]
+
+
+@dataclass(frozen=True, slots=True)
+class Sources:
+    """What the model is about to read."""
+
+    passages: list[Passage] = field(default_factory=list)
+    web_results: list[WebResult] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    text: str
+    sources: Sources
+    citations: list[Citation] = field(default_factory=list)
+    # False when the documents do not contain the answer
+    found: bool = True
+    # Figures that appear in the answer and in no source
+    unsupported: list[str] = field(default_factory=list)
+
+
+class Answerer:
+    def __init__(self, retriever: Retriever, model: LanguageModel, web: WebSearch | None):
+        self._retriever = retriever
+        self._model = model
+        self._web = web
+
+    async def stream(
+        self, question: str, history: Sequence[Turn] = (), mode: Mode = "docs"
+    ) -> AsyncIterator[Sources | str | Answer]:
+        """Yield the sources, then the text as it is written, then the checked answer."""
+        previous = next((t.content for t in reversed(history) if t.role == "user"), None)
+        language = detect_language(question, default=_language_of(previous))
+        texts = TEXTS[language]
+        hybrid = mode == "hybrid"
+        found, web_results = await asyncio.gather(
+            asyncio.to_thread(self._retriever.search, question, previous),
+            self._search_web(question) if hybrid else _nothing(),
+        )
+        sources = Sources(found.passages if found.is_relevant or not hybrid else [], web_results)
+        yield sources
+        if not hybrid and not found.is_relevant:
+            text = texts.no_documents if found.library_is_empty else texts.not_found
+            yield text
+            yield Answer(text, sources, found=False)
+            return
+        turns = build_turns(
+            question, sources.passages, web_results, history, language, hybrid=hybrid
+        )
+        written: list[str] = []
+        async for part in self._model.stream(turns):
+            written.append(part)
+            yield part
+        yield check("".join(written), question, sources)
+
+    async def ask(self, question: str, history: Sequence[Turn] = (), mode: Mode = "docs") -> Answer:
+        async for event in self.stream(question, history, mode):
+            if isinstance(event, Answer):
+                return event
+        raise RuntimeError("The stream ended without an answer")
+
+    async def _search_web(self, question: str) -> list[WebResult]:
+        return await self._web.search(question) if self._web else []
+
+
+def check(written: str, question: str, sources: Sources) -> Answer:
+    if says_not_found(written):
+        return Answer(written.strip(), sources, found=False)
+    passages = sources.passages
+    read = [p.in_context for p in passages]
+    read += [f"{r.title} {r.snippet}" for r in sources.web_results]
+    text, claims = cite(written, read)
+    citations = [
+        Citation(number, passage, *best_quote(claims[number], passage.text))
+        for number, passage in enumerate(passages, start=1)
+        if number in claims
+    ]
+    return Answer(
+        text, sources, citations, unsupported=unsupported_figures(written, [question, *read])
+    )
+
+
+def _language_of(text: str | None) -> Language:
+    return detect_language(text) if text else "es"
+
+
+async def _nothing() -> list[WebResult]:
+    return []

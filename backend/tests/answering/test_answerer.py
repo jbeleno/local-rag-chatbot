@@ -1,0 +1,92 @@
+"""From the question to a checked answer."""
+
+import asyncio
+
+import pytest
+
+from app.answering.llm import Turn
+from app.answering.service import Answer, Sources
+
+
+def ask(services, question, **kwargs):
+    return asyncio.run(services.answerer.ask(question, **kwargs))
+
+
+def test_the_answer_cites_the_sentence_that_supports_it(services, add, model):
+    add("piso.md", "# Contrato\n\n## Fianza\n\nSe firma en mayo. La fianza son dos meses.")
+    model.reply = "La fianza son dos meses."
+    answer = ask(services, "¿Cuánto es la fianza?")
+    assert answer.text == "La fianza son dos meses [1]."
+    [citation] = answer.citations
+    assert citation.passage.section == "Contrato › Fianza"
+    assert citation.passage.text[citation.start : citation.end] == "La fianza son dos meses."
+
+
+def test_an_unrelated_question_never_reaches_the_model(services, add, model):
+    add("piso.md", "La fianza son dos meses.")
+    answer = ask(services, "What is the capital of Australia?")
+    assert (answer.text, answer.found) == ("That is not in your documents.", False)
+    assert model.calls == []
+
+
+def test_without_documents_it_says_so(services, model):
+    assert "No hay documentos" in ask(services, "¿Qué es Python?").text
+    assert model.calls == []
+
+
+def test_when_the_model_does_not_find_it_there_are_no_citations(services, add, model):
+    add("piso.md", "La fianza son dos meses.")
+    model.reply = "No está en tus documentos."
+    answer = ask(services, "¿Qué color tiene la fianza?")
+    assert not answer.found
+    assert answer.citations == []
+
+
+def test_an_invented_figure_is_reported(services, add, model):
+    add("piso.md", "La fianza son 2 meses.")
+    model.reply = "La fianza son 2 meses, 1.560 euros."
+    assert ask(services, "¿Cuánto es la fianza?").unsupported == ["1560"]
+
+
+def test_the_history_travels_as_turns_and_completes_a_follow_up(services, add, model):
+    add("dietas.md", "# Dietas\n\n## Berlín\n\nHasta 140 euros.\n\n## Lisboa\n\nHasta 90 euros.")
+    history = [Turn("user", "¿Dietas en Lisboa?"), Turn("assistant", "90 euros.")]
+    ask(services, "¿Y en Berlín?", history=history)
+    assert [turn.role for turn in model.calls[0]] == ["system", "user", "assistant", "user"]
+    assert "Hasta 140 euros" in model.last_prompt
+
+
+def test_only_the_hybrid_mode_goes_to_the_web(services, add, model, web):
+    add("cafe.md", "El café cuesta dos euros en la cafetería.")
+    ask(services, "¿Cuánto cuesta el café?")
+    assert web.queries == []
+
+    answer = ask(services, "¿Cuánto cuesta el café?", mode="hybrid")
+    assert web.queries == ["¿Cuánto cuesta el café?"]
+    assert "Dato de internet" in model.last_prompt
+    assert "dos euros en la cafetería" in model.last_prompt
+    assert answer.sources.web_results[0].url == "https://example.org"
+
+
+def test_hybrid_does_not_give_the_model_unrelated_documents(services, add, model):
+    add("cafe.md", "El café cuesta dos euros.")
+    ask(services, "capital de Australia", mode="hybrid")
+    assert "café" not in model.last_prompt
+
+
+def test_the_sources_arrive_before_the_first_word(services, add, model):
+    add("piso.md", "La fianza son dos meses.")
+    model.reply = "Dos meses."
+
+    async def collect():
+        return [event async for event in services.answerer.stream("¿Cuánto es la fianza?")]
+
+    events = asyncio.run(collect())
+    assert [type(e) for e in events] == [Sources, str, str, Answer]
+
+
+@pytest.mark.parametrize("mode", ["docs", "hybrid"])
+def test_it_answers_in_the_language_of_the_question(services, add, model, mode):
+    add("trip.md", "Hotels in Paris cost up to 180 euros.")
+    ask(services, "How much can hotels cost?", mode=mode)
+    assert "Answer in English" in model.calls[0][0].content
