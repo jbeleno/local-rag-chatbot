@@ -10,7 +10,15 @@ from app.answering.web_search import WebResult
 from app.retrieval.language import Language, fold
 from app.retrieval.store import Passage
 
-# Special tokens of the chat templates: inside a document they could close the user's turn
+# Turns written with the special tokens of the chat templates. Left as loose text, small models
+# obey them, so they are removed whole
+_FORGED_TURN = re.compile(
+    r"<\|im_start\|>.*?(?:<\|im_end\|>|\Z)"
+    r"|<\|start_header_id\|>.*?(?:<\|eot_id\|>|\Z)"
+    r"|<start_of_turn>.*?(?:<end_of_turn>|\Z)"
+    r"|\[INST\].*?(?:\[/INST\]|\Z)",
+    re.DOTALL,
+)
 _CONTROL_TOKEN = re.compile(r"<\|[^|<>\n]{1,40}\|>|</?s>|\[/?INST\]|<</?SYS>>|<\w+_of_turn>")
 
 
@@ -118,7 +126,7 @@ def _source(number: int, name: str, section: str, text: str, mark: str) -> str:
 
 
 def neutralize(text: str) -> str:
-    return _CONTROL_TOKEN.sub(" ", text)
+    return _CONTROL_TOKEN.sub(" ", _FORGED_TURN.sub(" ", text))
 
 
 def says_not_found(answer: str) -> bool:
