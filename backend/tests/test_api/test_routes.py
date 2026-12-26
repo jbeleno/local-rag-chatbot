@@ -58,7 +58,11 @@ def test_blank_query_is_rejected(client, query):
 
 @pytest.mark.parametrize(
     "name, content, message",
-    [("test.exe", b"binary", "not allowed"), ("empty.txt", b"", "empty")],
+    [
+        ("test.exe", b"binary", "not allowed"),
+        ("old.doc", b"binary", "Save the file as .docx"),
+        ("empty.txt", b"", "empty"),
+    ],
 )
 def test_upload_rejects_bad_files(client, name, content, message):
     response = upload(client, name, content)

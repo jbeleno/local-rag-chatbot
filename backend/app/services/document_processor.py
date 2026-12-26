@@ -118,7 +118,7 @@ class DocumentProcessor:
             return self.extract_text_from_pdf(file_path)
         elif extension == 'txt':
             return self.extract_text_from_txt(file_path)
-        elif extension in ['docx', 'doc']:
+        elif extension == 'docx':
             return self.extract_text_from_docx(file_path)
         else:
             raise ValueError(f"Formato de archivo no soportado: {extension}")
@@ -235,7 +235,7 @@ class DocumentProcessor:
                 "filename": filename,
                 "file_path": file_path,
                 "file_extension": file_extension,
-                "uploaded_at": datetime.now().isoformat(),
+                "uploaded_at": datetime.now().astimezone().isoformat(),
                 "text_length": len(text)
             }
             

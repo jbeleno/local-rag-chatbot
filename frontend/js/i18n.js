@@ -24,6 +24,7 @@ const i18n = {
         dragFilesHere: "Arrastra archivos aquí",
         clickToSelect: "o haz clic para seleccionar",
         uploading: "Subiendo...",
+        unsupportedFormat: "formato no admitido. Usa PDF, TXT o DOCX (un .doc antiguo, guárdalo como .docx)",
         
         // Chat
         welcomeTitle: "Chatbot RAG",
@@ -96,6 +97,7 @@ const i18n = {
         dragFilesHere: "Drag files here",
         clickToSelect: "or click to select",
         uploading: "Uploading...",
+        unsupportedFormat: "unsupported format. Use PDF, TXT or DOCX (save an old .doc as .docx)",
         
         // Chat
         welcomeTitle: "RAG Chatbot",

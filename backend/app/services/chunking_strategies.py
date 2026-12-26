@@ -130,7 +130,7 @@ class ChunkingStrategies:
             ext = file_extension.lower()
             
             # PDFs y DOCX: usar párrafos (generalmente bien estructurados)
-            if ext in ['pdf', 'docx', 'doc']:
+            if ext in ['pdf', 'docx']:
                 logger.debug(f"Usando chunking por párrafos para {ext}")
                 return self.chunk_by_paragraphs(text)
             

@@ -20,8 +20,7 @@ MAX_TEXT_LENGTH = 1000000  # 1 million characters
 ALLOWED_EXTENSIONS = {
     'pdf': ['application/pdf'],
     'txt': ['text/plain', 'text/plain; charset=utf-8'],
-    'docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-    'doc': ['application/msword']
+    'docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 }
 
 
@@ -42,6 +41,12 @@ def validate_file_extension(filename: str) -> str:
         raise ValueError("Filename cannot be empty")
     
     extension = Path(filename).suffix[1:].lower()  # Without the dot
+    
+    if extension == 'doc':
+        raise ValueError(
+            "The old Word format .doc is not supported. "
+            "Save the file as .docx or PDF and upload it again."
+        )
     
     if extension not in ALLOWED_EXTENSIONS:
         raise ValueError(
