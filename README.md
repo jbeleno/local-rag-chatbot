@@ -92,6 +92,7 @@ La subida responde `processing`; el documento aparece en la lista cuando termina
 |---|---|
 | La pregunta devuelve 500 con `Failed to connect to Ollama` | Ollama no está corriendo (`ollama serve`) o `OLLAMA_BASE_URL` apunta a otro sitio. |
 | 500 con `model ... not found` | Falta `ollama pull <LLM_MODEL>`. |
+| El puerto 8000 o 3000 está ocupado | Usa `--port` en uvicorn u otro puerto en `http.server`. Si cambias el del backend, actualiza las dos URLs `localhost:8000` de `frontend/script.js`. |
 | El documento subido no aparece | El procesamiento falló (PDF escaneado sin texto, `.doc` antiguo): mira el log del backend. |
 | Responde "no tengo esa información" a algo que sí está | El modelo de embeddings por defecto está entrenado en inglés. Para documentos en español prueba `EMBEDDING_MODEL=paraphrase-multilingual-MiniLM-L12-v2` y vuelve a subirlos en una colección nueva (borra `data/chroma_db`). |
 
