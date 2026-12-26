@@ -47,3 +47,6 @@ htmlcov/
 # Documentos subidos (opcional, descomentar si no quieres versionar)
 # data/documents/
 
+
+# Tooling
+.ruff_cache/
