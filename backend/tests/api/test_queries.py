@@ -12,6 +12,11 @@ def test_health_and_index(client, model):
     assert "endpoints" in client.get("/api").json()
 
 
+def test_the_interface_is_served(client):
+    response = client.get("/")
+    assert response.headers["content-type"].startswith("text/html")
+
+
 def test_hybrid_returns_its_web_sources(client):
     body = client.post("/api/chat/query-hybrid", json={"query": "precio actual del café"}).json()
     assert body["sources_web"] == ["https://example.org"]

@@ -69,6 +69,14 @@ def test_a_citation_can_be_read_in_its_place(client):
     assert original.headers["content-disposition"].startswith("inline")
 
 
+def test_markdown_is_served_as_plain_text(client):
+    """Never as HTML: it would run with the permissions of the app."""
+    document = upload_and_wait(client, "a.md", b"<script>alert(1)</script>")
+    response = client.get(f"/api/documents/{document['id']}/file")
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
 @pytest.mark.parametrize("path", ["", "/text", "/file"])
 def test_unknown_documents(client, path):
     assert client.get(f"/api/documents/nope{path}").status_code == 404

@@ -1,198 +1,163 @@
 <!DOCTYPE html>
 <html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="welcomeTitle">RAG Chatbot</title>
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-    <!-- Header -->
-    <header class="header">
-        <div class="header-content">
-            <h1 class="header-title">Chatbot RAG</h1>
-            <div class="header-actions">
-                <button class="new-chat-btn" id="newChatBtn" data-i18n-title="newChat">
-                    <span class="btn-icon">+</span>
-                    <span class="btn-text" data-i18n="newChat">New Chat</span>
-                </button>
-                <div class="language-selector" style="margin-left: 10px;">
-                    <select id="languageSelector" style="padding: 5px; border-radius: 4px; border: 1px solid #ccc;">
-                        <option value="es" data-i18n="spanish">Español</option>
-                        <option value="en" data-i18n="english">English</option>
-                    </select>
-                </div>
-            </div>
-            <div class="header-controls">
-                <div class="mode-selector">
-                    <button class="mode-btn active" data-mode="docs" id="modeDocs">
-                        <span class="mode-icon">•</span>
-                        <span class="mode-text" data-i18n="documentation">Documentation</span>
-                    </button>
-                    <button class="mode-btn" data-mode="hybrid" id="modeHybrid">
-                        <span class="mode-icon">•</span>
-                        <span class="mode-text" data-i18n="hybrid">Hybrid</span>
-                    </button>
-                </div>
-                <div class="status-indicators">
-                    <div class="status-item">
-                        <span class="status-label" data-i18n="backend">Backend:</span>
-                        <span class="status-dot" id="backendStatus"></span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label" data-i18n="docs">Docs:</span>
-                        <span class="status-count" id="docCount">0</span>
-                    </div>
-                    <div class="status-item" id="searchEngineStatus" style="display: none;">
-                        <span class="status-label" data-i18n="search">Search:</span>
-                        <span class="status-text" id="searchEngineText">-</span>
-                    </div>
-                </div>
-            </div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Chatbot RAG</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <script src="js/theme-boot.js"></script>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/sidebar.css" />
+    <link rel="stylesheet" href="css/conversation.css" />
+    <link rel="stylesheet" href="css/composer.css" />
+    <link rel="stylesheet" href="css/reader.css" />
+    <link rel="stylesheet" href="css/dialog.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <svg hidden>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <path d="M9 9h11v11H9zM5 15H4V4h11v1" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></symbol>
+      <symbol id="i-theme" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+      </symbol>
+    </svg>
+
+    <div class="app" id="app">
+      <aside class="side" id="side" data-i18n-label="sidebar">
+        <div class="side-head">
+          <img src="favicon.svg" alt="" width="28" height="28" />
+          <h1 data-i18n="appName">Chatbot RAG</h1>
+          <button class="icon-button side-close" id="sideClose" type="button" data-i18n-label="close">
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
         </div>
-        <nav class="mobile-nav">
-            <button type="button" data-drawer="chatsSidebar" data-i18n="chats">Chats</button>
-            <button type="button" data-drawer="sidebar" data-i18n="documents">Documents</button>
-            <button type="button" data-drawer="sourcesPanel" data-i18n="sources">Sources</button>
-        </nav>
-    </header>
+        <button class="button button-primary side-new" type="button" data-new-chat>
+          <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+          <span data-i18n="newChat">Nuevo chat</span>
+        </button>
 
-    <!-- Contenedor principal -->
-    <div class="main-container">
-        <!-- Left sidebar - Chats -->
-        <aside class="sidebar chats-sidebar" id="chatsSidebar">
-            <div class="sidebar-header">
-                <h2 data-i18n="chats">Chats</h2>
-                <button class="sidebar-toggle" id="chatsSidebarToggle" aria-label="Toggle chats sidebar">
-                    <span>‹</span>
-                </button>
-            </div>
-            
-            <div class="sidebar-content">
-                <button class="new-chat-sidebar-btn" id="newChatSidebarBtn">
-                    <span class="btn-icon">+</span>
-                    <span data-i18n="newChat">New Chat</span>
-                </button>
-                
-                <div class="chats-list" id="chatsList">
-                    <p class="empty-state" data-i18n="noChats">No chats</p>
-                </div>
-            </div>
-        </aside>
+        <section class="side-section" aria-labelledby="documentsTitle">
+          <div class="side-section-head">
+            <h2 id="documentsTitle">
+              <span data-i18n="documents">Documentos</span
+              ><span class="side-count" id="documentCount"></span>
+            </h2>
+            <button class="icon-button" id="uploadButton" type="button" data-i18n-label="uploadDocuments">
+              <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
+            </button>
+            <input id="fileInput" type="file" multiple hidden accept=".pdf,.docx,.md,.txt" />
+          </div>
+          <ul class="side-list" id="documentList" role="list"></ul>
+        </section>
 
-        <!-- Central sidebar - Document management -->
-        <aside class="sidebar" id="sidebar">
-            <div class="sidebar-header">
-                <h2 data-i18n="documents">Documents</h2>
-                <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
-                    <span>‹</span>
-                </button>
-            </div>
-            
-            <div class="sidebar-content">
-                <!-- Upload area -->
-                <div class="upload-section">
-                    <button class="upload-btn" id="uploadBtn">
-                        <span class="upload-icon">↑</span>
-                        <span data-i18n="uploadDocuments">Upload Documents</span>
-                    </button>
-                    <input type="file" id="fileInput" multiple accept=".pdf,.txt,.docx" style="display: none;">
-                    <div class="drop-zone" id="dropZone">
-                        <p data-i18n="dragFilesHere">Drag files here</p>
-                        <p class="drop-zone-hint" data-i18n="clickToSelect">or click to select</p>
-                    </div>
-                </div>
+        <section class="side-section" aria-labelledby="chatsTitle">
+          <div class="side-section-head">
+            <h2 id="chatsTitle" data-i18n="chats">Chats</h2>
+          </div>
+          <ul class="side-list" id="chatList" role="list"></ul>
+        </section>
 
-                <!-- Upload progress -->
-                <div class="upload-progress" id="uploadProgress" style="display: none;">
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="progressFill"></div>
-                    </div>
-                    <p class="progress-text" id="progressText" data-i18n="uploading">Uploading...</p>
-                </div>
+        <div class="side-foot">
+          <label>
+            <span class="visually-hidden" data-i18n="language">Idioma</span>
+            <select class="select" id="languageSelect">
+              <option value="es" lang="es">Español</option>
+              <option value="en" lang="en">English</option>
+            </select>
+          </label>
+          <button class="icon-button" id="themeButton" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-theme" /></svg>
+          </button>
+        </div>
+      </aside>
 
-                <!-- Document list -->
-                <div class="documents-list" id="documentsList">
-                    <p class="empty-state" data-i18n="noDocuments">No documents loaded</p>
-                </div>
+      <main class="main" id="main">
+        <div class="topbar">
+          <button
+            class="icon-button"
+            id="sideOpen"
+            type="button"
+            aria-controls="side"
+            aria-expanded="false"
+            data-i18n-label="openSidebar"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg>
+          </button>
+          <h1 class="topbar-title" id="chatTitle"></h1>
+          <button class="icon-button" type="button" data-new-chat data-i18n-label="newChat">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+          </button>
+        </div>
+        <div class="banner" id="banner" role="status" hidden></div>
+        <div class="thread" id="thread">
+          <div class="thread-column" id="messages"></div>
+        </div>
+        <form class="composer" id="composer">
+          <div class="composer-box">
+            <label class="visually-hidden" for="question" data-i18n="questionLabel">Tu pregunta</label>
+            <textarea id="question" rows="1" maxlength="5000" enterkeyhint="send"></textarea>
+            <div class="composer-row">
+              <fieldset class="modes">
+                <legend class="visually-hidden" data-i18n="mode">Dónde buscar</legend>
+                <label>
+                  <input type="radio" name="mode" value="docs" checked />
+                  <span data-i18n="modeDocs">Documentos</span>
+                </label>
+                <label>
+                  <input type="radio" name="mode" value="hybrid" />
+                  <span data-i18n="modeHybrid">Documentos y web</span>
+                </label>
+              </fieldset>
+              <button class="send" id="sendButton" type="submit" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-send" /></svg>
+              </button>
             </div>
-        </aside>
+          </div>
+          <p class="composer-hint" id="composerHint"></p>
+        </form>
+      </main>
 
-        <!-- Main chat area -->
-        <main class="chat-main" id="chatMain">
-            <div class="chat-container" id="chatContainer">
-                <div class="welcome-message">
-                    <h2 data-i18n="welcomeTitle">RAG Chatbot</h2>
-                    <p data-i18n="welcomeHelp">I can help you with:</p>
-                    <ul>
-                        <li data-i18n="welcomeItem1">Query your local documents</li>
-                        <li data-i18n="welcomeItem2">Search information on the internet</li>
-                        <li data-i18n="welcomeItem3">Answer questions combining both sources</li>
-                    </ul>
-                    <p class="welcome-hint" data-i18n="welcomeHint">Select a mode and start asking.</p>
-                </div>
-            </div>
+      <aside class="reader" id="reader" aria-labelledby="readerTitle" hidden>
+        <div class="reader-head">
+          <div>
+            <h2 class="reader-title" id="readerTitle" tabindex="-1"></h2>
+            <p class="reader-meta" id="readerMeta"></p>
+          </div>
+          <button class="icon-button" id="readerClose" type="button" data-i18n-label="close">
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <div class="reader-text" id="readerText" tabindex="0" role="region" aria-labelledby="readerTitle"></div>
+      </aside>
 
-            <div class="chat-input-container">
-                <div class="input-wrapper">
-                    <textarea 
-                        id="chatInput" 
-                        class="chat-input" 
-                        data-i18n-placeholder="placeholderDocs"
-                        rows="1"
-                    ></textarea>
-                    <button class="send-btn" id="sendBtn" data-i18n-title="sendMessage">
-                        <span class="send-icon">→</span>
-                    </button>
-                </div>
-                <div class="input-hint" id="inputHint" data-i18n="inputHint">
-                    Press Enter to send, Shift+Enter for new line
-                </div>
-            </div>
-
-            <!-- Loading indicator -->
-            <div class="loading-indicator" id="loadingIndicator" style="display: none;">
-                <div class="spinner"></div>
-                <span id="loadingText" data-i18n="thinking">Thinking...</span>
-            </div>
-        </main>
-
-        <!-- Sources panel (collapsible) -->
-        <aside class="sources-panel" id="sourcesPanel">
-            <div class="sources-header">
-                <h2 data-i18n="sources">Sources</h2>
-                <button class="sources-toggle" id="sourcesToggle" aria-label="Toggle sources panel">
-                    <span>›</span>
-                </button>
-            </div>
-            <div class="sources-content" id="sourcesContent">
-                <p class="empty-state" data-i18n="sourcesPlaceholder">Sources will appear here after making a query</p>
-            </div>
-        </aside>
+      <div class="scrim" id="scrim"></div>
     </div>
 
-    <!-- Notificaciones toast -->
-    <div class="toast-container" id="toastContainer"></div>
-
-    <!-- Confirmation modal -->
-    <div class="modal-overlay" id="modalOverlay" style="display: none;">
-        <div class="modal">
-            <div class="modal-header">
-                <h3 class="modal-title" data-i18n="confirmAction">Confirm action</h3>
-            </div>
-            <div class="modal-body">
-                <p id="modalMessage" data-i18n="confirmMessage">Are you sure you want to perform this action?</p>
-            </div>
-            <div class="modal-footer">
-                <button class="modal-btn modal-btn-secondary" id="modalCancel" data-i18n="cancel">Cancel</button>
-                <button class="modal-btn modal-btn-primary" id="modalConfirm" data-i18n="accept">Accept</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Scripts -->
-    <script src="js/i18n.js"></script>
-    <script src="script.js"></script>
-</body>
+    <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <form class="dialog-actions" method="dialog">
+        <button class="button" value="cancel" data-i18n="cancel">Cancelar</button>
+        <button class="button button-danger" value="confirm" id="confirmButton"></button>
+      </form>
+    </dialog>
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    <div class="visually-hidden" id="announcer" role="status" aria-live="polite"></div>
+  </body>
 </html>
