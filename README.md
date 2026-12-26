@@ -1,15 +1,14 @@
 # Local RAG Chatbot
 
-[![CI](https://github.com/jbeleno/local-rag-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/jbeleno/local-rag-chatbot/actions/workflows/ci.yml)
-
-Pregunta a tus propios documentos (PDF, Word, Markdown y texto) con un modelo local en **Ollama**. Cada respuesta enlaza con la frase del documento de donde sale, y cuando el dato no está, lo dice. Sin APIs de pago ni cuentas: solo el modo «Documentos y web», opcional, envía tu pregunta a un buscador.
+Pregunta a tus propios documentos (PDF, Word, Markdown y texto). Cada respuesta enlaza con la frase del documento de donde sale, y cuando el dato no está, lo dice. Por defecto responde un modelo local en **Ollama**, sin cuentas ni APIs de pago, y nada sale de tu ordenador. Si prefieres otro modelo, [eliges quién responde](#quién-responde) con tu propia clave.
 
 ## Qué hace
 
 - **Citas que se abren en su sitio**: el número de la respuesta abre el documento en la frase citada, con su página si es un PDF.
 - **«No está en tus documentos»**: si nada se parece a la pregunta, responde sin llamar al modelo. También avisa de las cifras de la respuesta que no aparecen en ninguna fuente.
 - **Respuesta palabra a palabra**, que se puede parar; lo escrito se guarda.
-- **Búsqueda híbrida**: vectores multilingües (español, inglés y mezcla de ambos), BM25 para códigos y nombres exactos, y reordenado con un cross-encoder.
+- **Eliges quién responde**: Ollama, un servidor local o una API con tu clave. La caja dice siempre a quién se envía lo que preguntas.
+- **Búsqueda híbrida**, siempre en tu ordenador: vectores multilingües (español, inglés y mezcla de ambos), BM25 para códigos y nombres exactos, y reordenado con un cross-encoder.
 - **Versiones**: subir otra vez un archivo con el mismo nombre crea una versión nueva y solo recalcula lo que cambió.
 - **Borrar borra**: archivo, texto y vectores.
 - Chats guardados en SQLite o PostgreSQL, interfaz en español e inglés, tema claro y oscuro, teclado y móvil.
@@ -47,6 +46,42 @@ Abre <http://localhost:8000>, sube un documento y pregunta. La documentación de
 
 Los valores por defecto funcionan. Para cambiarlos, `cp .env.example .env` en la raíz. Con poca memoria, `LLM_MODEL=qwen2.5:1.5b` (1 GB) es el más pequeño que responde bien; `qwen2.5:0.5b` solo sirve para ver que arranca.
 
+## Quién responde
+
+Debajo de la caja está el modelo que responde. Al tocarlo salen los que tienes en Ollama y los que ya has usado; en «Proveedores y claves» se añaden los demás.
+
+| Proveedor | Dirección | Modelo de partida | Clave |
+|---|---|---|---|
+| Ollama | `OLLAMA_BASE_URL` | `LLM_MODEL` | no |
+| llama.cpp | `http://localhost:9931/v1` | el que tenga abierto | si el servidor la pide |
+| LM Studio | `http://localhost:1234/v1` | el que tenga abierto | si el servidor la pide |
+| vLLM | `http://localhost:8000/v1` | el que tenga abierto | si el servidor la pide |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | [tuya](https://platform.deepseek.com/api_keys) |
+| OpenAI | `https://api.openai.com/v1` | `gpt-6-luna` | [tuya](https://platform.openai.com/api-keys) |
+| Anthropic | `https://api.anthropic.com` | `claude-opus-5-6` | [tuya](https://platform.claude.com/settings/keys) |
+| OpenRouter | `https://openrouter.ai/api/v1` | `deepseek/deepseek-v4.1-flash` | [tuya](https://openrouter.ai/settings/keys) |
+| Groq | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` | [tuya](https://console.groq.com/keys) |
+| Mistral | `https://api.mistral.ai/v1` | `mistral-small-latest` | [tuya](https://console.mistral.ai/api-keys) |
+| Otro compatible con OpenAI | la que escribas | el que escribas | si la pide |
+
+La lista de modelos se pide al proveedor, así que puedes elegir cualquiera de los suyos.
+
+- **Qué sale**: con un proveedor de fuera, tu pregunta, los fragmentos que hacen falta para responderla y los últimos mensajes del chat. Los archivos y la búsqueda se quedan aquí. La primera vez se pide permiso, y debajo de cada respuesta queda quién la escribió. OpenRouter lo pasa además a la empresa que ejecuta el modelo.
+- **Dónde está la clave**: en el llavero del sistema (macOS, Windows, o Secret Service y KWallet en Linux). No se guarda en la base de datos ni vuelve al navegador, que solo ve sus cuatro últimos caracteres. Las claves y direcciones se cambian desde el propio ordenador, no desde otro de la red.
+- **Sin llavero** (Docker, un servidor): `PROVIDER_KEYS__DEEPSEEK=…` en el entorno, con el nombre del proveedor en mayúsculas (`OPENAI`, `ANTHROPIC`, `OPENROUTER`, `GROQ`, `MISTRAL`, `CUSTOM`). La dirección propia, en `PROVIDER_URLS__CUSTOM`.
+- **Coste**: se muestran los tokens que devuelve el proveedor. En dinero no se calcula nada; OpenRouter dice los créditos de cada respuesta.
+- **Claude Code y Codex**: no se usan con tu sesión. Anthropic [no permite](https://code.claude.com/docs/en/legal-and-compliance) que otra aplicación pase peticiones por una suscripción, y OpenAI pide para esto [otro registro](https://developers.openai.com/siwc/token-sharing-open-source). Con una clave de API sí puedes usar sus modelos.
+
+Para probar una clave antes de guardarla, sin que quede en el historial de la terminal:
+
+```bash
+cd backend
+uv run python -m app.providers.check deepseek      # la pide sin mostrarla
+uv run python -m app.providers.check custom --address https://mi-servidor/v1 --model mi-modelo
+```
+
+## Más sobre el uso
+
 ### Probar sin interfaz
 
 ```bash
@@ -67,7 +102,7 @@ La subida responde `processing`; en la lista, `status` pasa a `ready` cuando se 
 
 ### Problemas típicos
 
-La interfaz avisa si Ollama no está abierto o falta el modelo, con el comando que lo arregla.
+La interfaz avisa si Ollama no está abierto o falta el modelo, con el comando que lo arregla, y explica los fallos de los demás proveedores: clave, saldo, límite, modelo o red.
 
 | Síntoma | Causa y arreglo |
 |---|---|
@@ -113,9 +148,15 @@ uv run python -m evals injections          # documentos con órdenes ocultas
 | POST | `/api/chat/query-hybrid` | Documentos y web, sin guardar |
 | GET / DELETE | `/api/chat/history/{session_id}` | Ver o borrar una conversación |
 | GET | `/api/chat/sessions` | Conversaciones |
+| GET | `/api/providers` | Proveedores: dirección, modelo, si hay clave y a quién envían |
+| GET | `/api/providers/{id}/models` | Los modelos que ofrece |
+| POST | `/api/providers/{id}/test` | Comprobar que responde |
+| PUT / DELETE | `/api/providers/{id}/key` | Guardar o borrar la clave (no se puede leer) |
+| PUT | `/api/providers/{id}/address` | Cambiar la dirección de un servidor propio |
+| PUT / DELETE | `/api/providers/{id}/consent` | Permitir o dejar de permitir que se le envíen preguntas |
 | GET | `/health` | Estado del servidor y de Ollama |
 
-Los errores llevan `error`, un código fijo, y `detail`, una explicación.
+Las preguntas aceptan `provider` y `model`; sin ellos responde el modelo de `.env`. Los errores llevan `error`, un código fijo, y `detail`, una explicación.
 
 ## Desarrollo
 
@@ -128,18 +169,15 @@ uv run pytest                                   # sin Ollama ni descargas
 node --test ../frontend/tests/*.test.js         # Node 22 o superior
 ```
 
-Los tests de navegador necesitan Chromium:
+Antes de publicar, todo de una vez: estilo, tipos, tests con SQLite y PostgreSQL, interfaz, navegador y calidad de la búsqueda.
 
 ```bash
-uv run --group e2e playwright install chromium
-uv run --group e2e pytest --no-cov tests/e2e
+./check.sh
 ```
 
-Para pasar la suite contra PostgreSQL, apunta a una base **desechable** (los tests la vacían):
+Necesita PostgreSQL instalado: arranca uno temporal que no abre ningún puerto. Para usar otro, pon en `TEST_DATABASE_URL` una base **desechable** (los tests la vacían). La primera vez descarga Chromium y los modelos de búsqueda; con `BROWSER_CHANNEL=chrome` usa tu Chrome.
 
-```bash
-TEST_DATABASE_URL=postgresql://usuario@localhost:5432/rag_test uv run pytest --no-cov
-```
+Añadir un proveedor compatible con OpenAI es una entrada en [`catalog.py`](backend/app/providers/catalog.py).
 
 ## Licencia
 
