@@ -140,6 +140,19 @@ class Message(Base):
     )
 
 
+class ProviderSettings(Base):
+    """What the user decided about a provider. Its key is in the keychain, never here."""
+
+    __tablename__ = "provider_settings"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    # None is the usual one
+    base_url: Mapped[str | None] = mapped_column(String(500))
+    # Who the user lets receive the questions. If the provider sends to another, it is asked again
+    accepted_receiver: Mapped[str | None] = mapped_column(String(255))
+    accepted_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
 class Citation(Base):
     """Points at the chunk instead of copying it, so deleting a document leaves no copies."""
 

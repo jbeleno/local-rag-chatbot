@@ -3,9 +3,12 @@
 import time
 from dataclasses import dataclass
 
-from app.answering.llm import OllamaModel, Turn
+from app.answering.llm import Turn, Writer
 from app.answering.service import Answer, Answerer
 from app.core.config import Settings
+from app.providers.catalog import CATALOG
+from app.providers.connect import connector
+from app.providers.connection import Connection
 from app.retrieval.language import fold
 from app.retrieval.models import OnnxReranker
 from app.retrieval.retriever import Retriever, RetrieverOptions
@@ -37,16 +40,24 @@ def build_answerer(library: EvalLibrary, settings: Settings) -> Answerer:
     )
     reranker = OnnxReranker() if settings.enable_reranking else None
     retriever = Retriever(library.store, library.embedder, reranker, library.signature, options)
-    return Answerer(retriever, OllamaModel(settings), web=None)
+    return Answerer(retriever, web=None)
 
 
-async def run_answers(answerer: Answerer, questions: list[Question]) -> list[Judged]:
+def local_writer(settings: Settings) -> Writer:
+    ollama = next(provider for provider in CATALOG if provider.family == "ollama")
+    connection = Connection(ollama, settings.ollama_base_url, settings.llm_model)
+    return Writer(connection.responder, connector(settings)(connection))
+
+
+async def run_answers(
+    answerer: Answerer, writer: Writer, questions: list[Question]
+) -> list[Judged]:
     judged = []
     for question in questions:
         history = [Turn("user", text) for text in question.history]
         start = time.perf_counter()
         first: float | None = None
-        async for event in answerer.stream(question.question, history):
+        async for event in answerer.stream(question.question, writer, history):
             if isinstance(event, str) and first is None:
                 first = time.perf_counter() - start
             if isinstance(event, Answer):

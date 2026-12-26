@@ -8,8 +8,12 @@ from app.answering.service import Answer
 from app.conversations.store import Exchange
 
 
+def start(services, question):
+    return services.chat.stream(question, "s", "docs", services.providers.choose())
+
+
 async def ask(services, question):
-    return [event async for event in services.chat.stream(question, "s", "docs")]
+    return [event async for event in start(services, question)]
 
 
 def test_a_conversation_deleted_while_it_answers_does_not_come_back(services, add, model):
@@ -18,7 +22,7 @@ def test_a_conversation_deleted_while_it_answers_does_not_come_back(services, ad
     asyncio.run(ask(services, "¿Cuánto es la fianza?"))
 
     async def delete_halfway():
-        stream = services.chat.stream("¿Y la fianza?", "s", "docs")
+        stream = start(services, "¿Y la fianza?")
         async for event in stream:
             if isinstance(event, str):
                 services.conversations.delete("s")
@@ -34,7 +38,7 @@ def test_a_first_answer_stopped_halfway_is_kept(services, add, model):
     model.reply = "La fianza son dos meses."
 
     async def stop_halfway():
-        stream = services.chat.stream("¿Cuánto es la fianza?", "s", "docs")
+        stream = start(services, "¿Cuánto es la fianza?")
         async for event in stream:
             assert not isinstance(event, Answer)
             if event == " fianza":

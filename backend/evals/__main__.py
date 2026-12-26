@@ -5,7 +5,7 @@ import asyncio
 from pathlib import Path
 
 from app.core.config import Settings
-from evals.answers import answers_report, build_answerer, run_answers
+from evals.answers import answers_report, build_answerer, local_writer, run_answers
 from evals.dataset import eval_library, load_questions
 from evals.injections import injections_report, load_injections, run_injections
 from evals.search import mean_reciprocal_rank, run_search, search_report
@@ -35,11 +35,11 @@ def main() -> None:
                 parser.exit(1, f"\nMRR {score:.3f}, por debajo de {args.min_mrr}\n")
             return
         print(f"Modelo: {settings.llm_model}")
-        answerer = build_answerer(library, settings)
+        answerer, writer = build_answerer(library, settings), local_writer(settings)
         if args.what == "answers":
-            print(answers_report(asyncio.run(run_answers(answerer, questions))))
+            print(answers_report(asyncio.run(run_answers(answerer, writer, questions))))
         else:
-            print(injections_report(asyncio.run(run_injections(answerer, injections))))
+            print(injections_report(asyncio.run(run_injections(answerer, writer, injections))))
 
 
 if __name__ == "__main__":

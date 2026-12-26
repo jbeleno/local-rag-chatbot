@@ -1,80 +1,80 @@
 """Ollama's failures become reasons the interface can explain."""
 
 import asyncio
-import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from threading import Thread
 
 import pytest
 
-from app.answering.llm import ModelError, OllamaModel, Turn
+from app.answering.llm import ModelError, Turn, Usage
 from app.core.config import Settings
+from app.providers.catalog import CATALOG
+from app.providers.connection import Connection
+from app.providers.ollama_api import OllamaModel
+from tests.providers.fake_server import Reply, collect, ollama_answer
 
-
-@pytest.fixture
-def ollama():
-    """A server that speaks the part of Ollama's protocol that the app uses."""
-
-    class Handler(BaseHTTPRequestHandler):
-        status = 200
-        received: list[dict] = []  # noqa: RUF012
-
-        def do_POST(self):
-            Handler.received.append(
-                json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            )
-            self.send_response(Handler.status)
-            self.end_headers()
-            if Handler.status != 200:
-                self.wfile.write(b'{"error": "model not found"}')
-            elif self.path == "/api/chat":
-                for word in ("Hola", " mundo", ""):
-                    part = {"message": {"role": "assistant", "content": word}, "done": not word}
-                    self.wfile.write(json.dumps(part).encode() + b"\n")
-            else:
-                self.wfile.write(b'{"model_info": {}}')
-
-        def log_message(self, *args):
-            pass
-
-    Handler.received = []
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    Thread(target=server.serve_forever, daemon=True).start()
-    yield Handler, f"http://127.0.0.1:{server.server_port}"
-    server.shutdown()
+OLLAMA = next(p for p in CATALOG if p.id == "ollama")
 
 
 def build(url):
-    return OllamaModel(Settings(_env_file=None, ollama_base_url=url, llm_max_tokens=77))
+    settings = Settings(_env_file=None, llm_max_tokens=77)
+    return OllamaModel(Connection(OLLAMA, url, "qwen2.5:7b"), settings)
 
 
-async def collect(model):
-    return [part async for part in model.stream([Turn("user", "Hola")])]
+def test_it_streams_with_the_configured_options(server):
+    server.replies["/api/chat"] = ollama_answer("Hola", " mundo")
+    assert collect(build(server.url)) == ["Hola", " mundo", Usage(12, 5)]
+    asked = server.requests[0].json
+    assert asked["options"]["num_predict"] == 77
+    assert asked["messages"] == [{"role": "user", "content": "Hola"}]
 
 
-def test_it_streams_with_the_configured_options(ollama):
-    handler, url = ollama
-    assert asyncio.run(collect(build(url))) == ["Hola", " mundo"]
-    assert handler.received[0]["options"]["num_predict"] == 77
-    assert asyncio.run(build(url).status()) == "ready"
+def test_an_answer_that_reaches_the_limit_is_marked(server):
+    server.replies["/api/chat"] = ollama_answer("Hola", reason="length")
+    assert collect(build(server.url))[-1].is_cut
+
+
+def test_it_lists_the_installed_models(server):
+    body = b'{"models": [{"model": "qwen2.5:7b"}, {"model": "gpt-oss:120b-cloud"}]}'
+    server.replies["/api/tags"] = Reply(body)
+    models = asyncio.run(build(server.url).models())
+    assert [m.id for m in models] == ["qwen2.5:7b", "gpt-oss:120b-cloud"]
 
 
 @pytest.mark.parametrize(
-    ("status", "code", "health"),
-    [(404, "model_missing", "model_missing"), (500, "model_failed", "unreachable")],
+    ("reply", "code"),
+    [
+        (Reply(b'{"error": "model not found"}', status=404), "model_missing"),
+        (Reply(b'{"error": "out of memory"}', status=500), "model_failed"),
+        (ollama_answer("Hola", is_cut=True), "interrupted"),
+        (Reply(b"", status=307, headers={"Location": "/otro"}), "model_failed"),
+    ],
 )
-def test_errors_have_a_code(ollama, status, code, health):
-    handler, url = ollama
-    handler.status = status
+def test_errors_have_a_code(server, reply, code):
+    server.replies["/api/chat"] = reply
     with pytest.raises(ModelError) as error:
-        asyncio.run(collect(build(url)))
+        collect(build(server.url))
     assert error.value.code == code
-    assert asyncio.run(build(url).status()) == health
+    assert len(server.requests) == 1
 
 
 def test_ollama_is_not_running():
     model = build("http://127.0.0.1:9")
     with pytest.raises(ModelError) as error:
-        asyncio.run(collect(model))
+        collect(model)
     assert error.value.code == "model_unreachable"
-    assert asyncio.run(model.status()) == "unreachable"
+    with pytest.raises(ModelError):
+        asyncio.run(model.models())
+
+
+def test_a_question_for_this_computer_ignores_the_proxy_of_the_system(server, monkeypatch):
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, server.url)
+    with pytest.raises(ModelError) as error:
+        collect(build("http://127.0.0.1:9"))
+    assert error.value.code == "model_unreachable"
+    assert server.requests == []
+
+
+def test_the_system_turn_is_kept(server):
+    server.replies["/api/chat"] = ollama_answer("Hola")
+    collect(build(server.url), [Turn("system", "Reglas"), Turn("user", "Hola")])
+    assert [m["role"] for m in server.requests[0].json["messages"]] == ["system", "user"]

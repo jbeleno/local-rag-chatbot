@@ -1,6 +1,7 @@
 """Conversations, with the answer whole or as it is written."""
 
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -8,8 +9,14 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.answering.llm import ModelError
 from app.answering.service import Answer, Sources
-from app.api.dependencies import ServicesDep
-from app.api.presenters import citation_info, document_ids, message_info, sources_event
+from app.api.dependencies import ServicesDep, choose_writer
+from app.api.presenters import (
+    citation_info,
+    document_ids,
+    message_info,
+    sources_event,
+    usage_info,
+)
 from app.api.schemas import (
     ChatMessageRequest,
     ChatMessageResponse,
@@ -28,7 +35,8 @@ router = APIRouter(prefix="/api/chat", tags=["Chat"])
 @router.post("/message", responses={503: {"model": ErrorResponse}})
 async def send_message(services: ServicesDep, request: ChatMessageRequest) -> ChatMessageResponse:
     """Ask inside a conversation and wait for the whole answer."""
-    answer = await services.chat.ask(request.query, request.session_id, request.mode)
+    writer = await choose_writer(services, request)
+    answer = await services.chat.ask(request.query, request.session_id, request.mode, writer)
     return _message_response(request, answer)
 
 
@@ -42,13 +50,16 @@ async def stream_message(
     and `error` (ErrorResponse).
     """
     try:
-        async for event in services.chat.stream(request.query, request.session_id, request.mode):
-            if isinstance(event, Sources):
-                yield ServerSentEvent(event="sources", data=sources_event(event))
-            elif isinstance(event, str):
-                yield ServerSentEvent(event="token", data={"text": event})
-            else:
-                yield ServerSentEvent(event="done", data=_message_response(request, event))
+        writer = await choose_writer(services, request)
+        events = services.chat.stream(request.query, request.session_id, request.mode, writer)
+        async with aclosing(events):
+            async for event in events:
+                if isinstance(event, Sources):
+                    yield ServerSentEvent(event="sources", data=sources_event(event))
+                elif isinstance(event, str):
+                    yield ServerSentEvent(event="token", data={"text": event})
+                else:
+                    yield ServerSentEvent(event="done", data=_message_response(request, event))
     except ModelError as error:
         yield ServerSentEvent(
             event="error", data=ErrorResponse(error=error.code, detail=str(error))
@@ -108,4 +119,6 @@ def _message_response(request: ChatMessageRequest, answer: Answer) -> ChatMessag
         citations=[citation_info(c) for c in answer.citations],
         found=answer.found,
         unsupported=answer.unsupported,
+        answered_by=sources.answered_by,
+        usage=usage_info(answer.usage),
     )

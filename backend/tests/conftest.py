@@ -9,14 +9,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from app.answering.llm import ModelError, ModelStatus, Turn
+from app.answering.llm import ModelError, ModelInfo, Responder, Turn, Usage, Writer
 from app.answering.web_search import WebResult
 from app.core.config import Settings
 from app.documents.library import DocumentSummary
 from app.main import create_app
+from app.providers.connection import Connection
+from app.providers.errors import SettingsError
 from app.retrieval.language import terms
 from app.services import Models, Services
 
@@ -62,8 +65,14 @@ class FakeModel:
     reply: str | None = None
     error: ModelError | None = None
     fail_after: int | None = None
+    usage: Usage | None = None
+    installed: tuple[str, ...] = ("qwen2.5:7b",)
     calls: list[list[Turn]] = field(default_factory=list)
-    model_status: ModelStatus = "ready"
+    connections: list[Connection] = field(default_factory=list)
+
+    def connect(self, connection: Connection) -> "FakeModel":
+        self.connections.append(connection)
+        return self
 
     async def stream(self, turns: Sequence[Turn]):
         self.calls.append(list(turns))
@@ -74,13 +83,40 @@ class FakeModel:
             if self.error and i == self.fail_after:
                 raise self.error
             yield word if i == 0 else f" {word}"
+        if self.usage:
+            yield self.usage
 
-    async def status(self) -> ModelStatus:
-        return self.model_status
+    async def models(self) -> list[ModelInfo]:
+        if self.error:
+            raise self.error
+        return [ModelInfo(name, name) for name in self.installed]
+
+    @property
+    def writer(self) -> Writer:
+        return Writer(Responder("ollama", "Ollama", "fake"), self)
 
     @property
     def last_prompt(self) -> str:
         return self.calls[-1][-1].content
+
+
+class MemoryVault:
+    """A keychain that forgets. The tests never touch the real one."""
+
+    def __init__(self, *, is_available: bool = True) -> None:
+        self.is_available = is_available
+        self.keys: dict[str, str] = {}
+
+    def read(self, account: str) -> str | None:
+        return self.keys.get(account)
+
+    def write(self, account: str, key: str) -> None:
+        if not self.is_available:
+            raise SettingsError("no_keychain", "There is no keychain here")
+        self.keys[account] = key
+
+    def delete(self, account: str) -> None:
+        self.keys.pop(account, None)
 
 
 class FakeWeb:
@@ -135,13 +171,22 @@ def embedder() -> FakeEmbedder:
 
 
 @pytest.fixture
-def models(embedder: FakeEmbedder, model: FakeModel, web: FakeWeb) -> Models:
-    return Models(embedder, FakeReranker(), model, web)
+def vault() -> MemoryVault:
+    return MemoryVault()
+
+
+@pytest.fixture
+def models(embedder: FakeEmbedder, model: FakeModel, vault: MemoryVault, web: FakeWeb) -> Models:
+    return Models(embedder, FakeReranker(), model.connect, vault, web)
+
+
+def open_client(app: FastAPI, address: str = "127.0.0.1") -> TestClient:
+    return TestClient(app, base_url="http://localhost", client=(address, 50000))
 
 
 @pytest.fixture
 def client(settings: Settings, models: Models) -> Iterator[TestClient]:
-    with TestClient(create_app(settings, models), base_url="http://localhost") as test_client:
+    with open_client(create_app(settings, models)) as test_client:
         yield test_client
 
 

@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND = Path(__file__).resolve().parents[2]
@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         # A .env in the working directory overrides the one at the root
         env_file=(_REPO / ".env", ".env"),
+        env_nested_delimiter="__",
         extra="ignore",
     )
 
@@ -25,6 +26,12 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=800, gt=0)
     llm_num_ctx: int = Field(default=8192, gt=0)
     llm_keep_alive: str = "30m"
+
+    # The other providers, for servers without a keychain: PROVIDER_KEYS__DEEPSEEK=…
+    provider_keys: dict[str, SecretStr] = {}
+    provider_urls: dict[str, str] = {}
+    # It includes what a model writes to itself while it reasons
+    provider_max_tokens: int = Field(default=8000, gt=0)
 
     # Search
     enable_reranking: bool = True

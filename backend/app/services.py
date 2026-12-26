@@ -4,7 +4,6 @@ import logging
 import threading
 from dataclasses import dataclass
 
-from app.answering.llm import LanguageModel, OllamaModel
 from app.answering.service import Answerer
 from app.answering.web_search import DuckDuckGoSearch, WebSearch
 from app.conversations.chat import Chat
@@ -16,6 +15,10 @@ from app.documents.indexer import Indexer
 from app.documents.library import Library
 from app.documents.storage import FileStore
 from app.legacy import import_legacy_documents
+from app.providers.connect import Connect, connector
+from app.providers.keys import KeyVault, SystemKeychain
+from app.providers.service import Providers
+from app.providers.store import ProviderStore
 from app.retrieval.models import Embedder, OnnxEmbedder, OnnxReranker, Reranker
 from app.retrieval.retriever import Retriever, RetrieverOptions
 from app.retrieval.store import PassageStore
@@ -25,11 +28,12 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class Models:
-    """What the tests replace: everything that needs a download or the network."""
+    """What the tests replace: what needs a download, the network or the keychain."""
 
     embedder: Embedder
     reranker: Reranker | None
-    language_model: LanguageModel
+    connect: Connect
+    vault: KeyVault
     web: WebSearch | None
 
     @classmethod
@@ -37,7 +41,8 @@ class Models:
         return cls(
             embedder=OnnxEmbedder(),
             reranker=OnnxReranker() if settings.enable_reranking else None,
-            language_model=OllamaModel(settings),
+            connect=connector(settings),
+            vault=SystemKeychain(),
             web=DuckDuckGoSearch(settings.web_search_max_results)
             if settings.web_search_enabled
             else None,
@@ -64,7 +69,10 @@ class Services:
             self.indexer.signature,
             options,
         )
-        self.answerer = Answerer(retriever, models.language_model, models.web)
+        self.answerer = Answerer(retriever, models.web)
+        self.providers = Providers(
+            settings, ProviderStore(self.database), models.vault, models.connect
+        )
         self.conversations = ConversationStore(self.database)
         self.chat = Chat(
             self.answerer, self.conversations, settings.max_history_length, settings.memory_enabled

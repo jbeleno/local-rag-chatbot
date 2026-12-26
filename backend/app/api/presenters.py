@@ -3,18 +3,23 @@
 from collections.abc import Sequence
 
 from app.answering.citations import Citation
+from app.answering.llm import Responder, Usage
 from app.answering.service import Answer, Sources
+from app.api.provider_schemas import KeyInfo, ProviderInfo
 from app.api.schemas import (
     ChunkInfo,
     CitationInfo,
     DocumentInfo,
     MessageInfo,
+    ResponderInfo,
     SourcesEvent,
+    UsageInfo,
     WebResultInfo,
 )
 from app.db.models import Citation as CitationRow
 from app.db.models import Message
 from app.documents.library import DocumentSummary
+from app.providers.service import ProviderState
 from app.retrieval.store import Passage
 
 
@@ -42,6 +47,38 @@ def sources_event(sources: Sources) -> SourcesEvent:
             WebResultInfo(number=n, title=r.title, snippet=r.snippet, url=r.url)
             for n, r in enumerate(sources.web_results, first_web)
         ],
+        answered_by=responder_info(sources.responder),
+    )
+
+
+def responder_info(responder: Responder | None) -> ResponderInfo | None:
+    return ResponderInfo.model_validate(responder, from_attributes=True) if responder else None
+
+
+def usage_info(usage: Usage | None) -> UsageInfo | None:
+    return UsageInfo.model_validate(usage, from_attributes=True) if usage else None
+
+
+def provider_info(state: ProviderState) -> ProviderInfo:
+    connection = state.connection
+    provider = connection.provider
+    key = KeyInfo(
+        need=provider.key,
+        is_saved=state.key_hint is not None,
+        ends_in=state.key_hint or "",
+        is_fixed=state.has_fixed_key,
+    )
+    return ProviderInfo(
+        id=provider.id,
+        name=provider.name,
+        address=connection.base_url,
+        has_own_address=provider.has_own_address,
+        model=connection.model,
+        key=key,
+        keys_url=provider.keys_url,
+        sends_to=connection.sends_to,
+        is_accepted=state.is_accepted,
+        is_gateway=provider.is_gateway,
     )
 
 

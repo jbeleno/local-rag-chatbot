@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 
-from app.api import chat, documents, queries, system
+from app.api import chat, documents, providers, queries, system
 from app.api.errors import install_error_handlers
 from app.core.config import Settings
 from app.core.limits import BodyLimit
@@ -45,14 +45,15 @@ def create_app(settings: Settings | None = None, models: Models | None = None) -
     app.add_middleware(BodyLimit, max_bytes=settings.max_upload_bytes + _FORM_OVERHEAD)
     app.add_middleware(SameSiteOnly, allowed_hosts=settings.allowed_hosts)
     install_error_handlers(app)
-    for router in (documents.router, chat.router, queries.router, system.router):
+    for router in (documents.router, chat.router, queries.router, providers.router, system.router):
         app.include_router(router)
     app.mount("/", StaticFiles(directory=_FRONTEND, html=True), name="frontend")
     return app
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-for noisy in ("httpx", "httpcore", "primp", "alembic", "huggingface_hub"):
+_NOISY = "httpx httpx2 httpcore httpcore2 anthropic primp alembic huggingface_hub"
+for noisy in _NOISY.split():
     logging.getLogger(noisy).setLevel(logging.WARNING)
 
 app = create_app()

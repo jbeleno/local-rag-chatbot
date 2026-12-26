@@ -9,7 +9,7 @@ from app.answering.service import Answer, Sources
 
 
 def ask(services, question, **kwargs):
-    return asyncio.run(services.answerer.ask(question, **kwargs))
+    return asyncio.run(services.answerer.ask(question, services.providers.choose(), **kwargs))
 
 
 def test_the_answer_cites_the_sentence_that_supports_it(services, add, model):
@@ -101,7 +101,8 @@ def test_the_sources_arrive_before_the_first_word(services, add, model):
     model.reply = "Dos meses."
 
     async def collect():
-        return [event async for event in services.answerer.stream("¿Cuánto es la fianza?")]
+        stream = services.answerer.stream("¿Cuánto es la fianza?", services.providers.choose())
+        return [event async for event in stream]
 
     events = asyncio.run(collect())
     assert [type(e) for e in events] == [Sources, str, str, Answer]

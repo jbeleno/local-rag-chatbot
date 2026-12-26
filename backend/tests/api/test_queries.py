@@ -4,7 +4,7 @@ import pytest
 
 
 def test_health_and_index(client, model):
-    model.model_status = "model_missing"
+    model.installed = ("llama3:latest",)
     health = client.get("/health").json()
     assert health["status"] == "healthy"
     assert health["llm_status"] == "model_missing"

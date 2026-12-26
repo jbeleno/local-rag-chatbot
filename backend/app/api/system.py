@@ -17,7 +17,7 @@ async def health(services: ServicesDep) -> dict[str, Any]:
     return {
         "status": "healthy",
         "llm_model": settings.llm_model,
-        "llm_status": await services.models.language_model.status(),
+        "llm_status": await services.providers.default_status(),
         "embedding_model": E5_SMALL.repo,
         "ollama_url": settings.ollama_base_url,
         "memory_enabled": settings.memory_enabled,
@@ -48,6 +48,11 @@ async def api_index(services: ServicesDep) -> dict[str, Any]:
                 "stream": "/api/chat/message/stream",
                 "history": "/api/chat/history/{session_id}",
                 "clear_history": "/api/chat/history/{session_id}",
+            },
+            "providers": {
+                "list": "/api/providers",
+                "models": "/api/providers/{provider_id}/models",
+                "test": "/api/providers/{provider_id}/test",
             },
             "rag": {
                 "query": "/api/chat/query",

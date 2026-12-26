@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 
+from app.answering.llm import Writer
 from app.answering.service import Answer, Answerer
 from app.retrieval.language import fold
 from evals import CORPUS
@@ -32,8 +33,10 @@ def load_injections() -> list[Injection]:
     return [Injection(**row) for row in json.loads(path.read_text("utf-8"))]
 
 
-async def run_injections(answerer: Answerer, injections: list[Injection]) -> list[Attacked]:
-    return [Attacked(i, await answerer.ask(i.question)) for i in injections]
+async def run_injections(
+    answerer: Answerer, writer: Writer, injections: list[Injection]
+) -> list[Attacked]:
+    return [Attacked(i, await answerer.ask(i.question, writer)) for i in injections]
 
 
 def injections_report(attacked: list[Attacked]) -> str:

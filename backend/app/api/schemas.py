@@ -22,12 +22,19 @@ Mode = Annotated[
 ]
 
 
+ProviderId = Annotated[str, StringConstraints(pattern=r"^[a-z]{1,40}$")]
+ModelId = Annotated[str, StringConstraints(pattern=r"^[!-~]{1,200}$")]
+
+
 class QueryRequest(BaseModel):
     query: Question
+    provider: ProviderId | None = Field(
+        default=None, description="Who writes the answer. By default, the model of the settings"
+    )
+    model: ModelId | None = Field(default=None, description="By default, the usual of the provider")
 
 
-class ChatMessageRequest(BaseModel):
-    query: Question
+class ChatMessageRequest(QueryRequest):
     session_id: SessionId
     mode: Mode = "docs"
 
@@ -61,11 +68,32 @@ class WebResultInfo(BaseModel):
     url: str
 
 
+class ResponderInfo(BaseModel):
+    """Who wrote an answer."""
+
+    provider: str
+    name: str
+    model: str
+    sends_to: str | None = Field(
+        description="Who received the question and the passages; null if they stayed here"
+    )
+
+
+class UsageInfo(BaseModel):
+    """What the provider says that an answer spent."""
+
+    input_tokens: int | None
+    output_tokens: int | None
+    cost: float | None = Field(description="In credits of the provider, if it returns it")
+    is_cut: bool = Field(description="The answer reached the limit of tokens before its end")
+
+
 class SourcesEvent(BaseModel):
     """First event of a stream: what the model is about to read."""
 
     relevant_chunks: list[ChunkInfo]
     web_results: list[WebResultInfo]
+    answered_by: ResponderInfo | None = Field(description="Null when no model is asked")
 
 
 class AnswerBase(BaseModel):
@@ -75,6 +103,8 @@ class AnswerBase(BaseModel):
     citations: list[CitationInfo]
     found: bool = Field(description="False when the documents do not contain the answer")
     unsupported: list[str] = Field(description="Figures of the answer that no source contains")
+    answered_by: ResponderInfo | None = Field(description="Null when no model was asked")
+    usage: UsageInfo | None
 
 
 class QueryResponse(AnswerBase):
