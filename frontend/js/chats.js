@@ -1,5 +1,5 @@
 import { deleteChat, listChats } from './api.js';
-import { confirmDelete } from './confirm.js';
+import { confirm } from './confirm.js';
 import { byId, el, iconButton, replaceKeepingFocus } from './dom.js';
 import { errorText } from './errors.js';
 import { formatDate, onLanguage, t } from './i18n.js';
@@ -64,10 +64,11 @@ export class ChatList {
   }
 
   async remove(chat) {
-    const accepted = await confirmDelete({
+    const accepted = await confirm({
       title: t('deleteChatTitle'),
       text: t('deleteChatText', { n: chat.message_count }),
       action: t('delete'),
+      isDangerous: true,
     });
     if (!accepted) return;
     try {

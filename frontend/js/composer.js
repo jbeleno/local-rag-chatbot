@@ -1,24 +1,25 @@
 import { byId, icon } from './dom.js';
-import { isLocal } from './health.js';
 import { onLanguage, t } from './i18n.js';
+import { onChoice, receiver, staysHere } from './model-choice.js';
 
 /** The box where the question is written. */
 export class Composer {
-  constructor({ onAsk, onStop }) {
+  constructor({ canAsk, onAsk, onStop }) {
     this.form = byId('composer');
     this.input = byId('question');
     this.button = byId('sendButton');
     this.hint = byId('composerHint');
     this.busy = false;
 
-    this.form.addEventListener('submit', (event) => {
+    this.form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (this.busy) {
         onStop();
         return;
       }
       const question = this.input.value.trim();
-      if (!question) return;
+      // The question stays in the box until it is certain that it can be sent
+      if (!question || !(await canAsk())) return;
       this.input.value = '';
       this.render();
       onAsk(question, this.mode);
@@ -30,6 +31,7 @@ export class Composer {
     });
     this.input.addEventListener('input', () => this.render());
     this.form.addEventListener('change', () => this.render());
+    onChoice(() => this.render());
     onLanguage(() => this.render());
   }
 
@@ -56,11 +58,19 @@ export class Composer {
   render() {
     const hybrid = this.mode === 'hybrid';
     this.input.placeholder = t(hybrid ? 'placeholderHybrid' : 'placeholderDocs');
-    this.hint.textContent = hybrid ? t('hintHybrid') : isLocal() ? t('hintDocs') : '';
+    this.hint.textContent = hint(hybrid);
     const label = t(this.busy ? 'stop' : 'send');
     this.button.setAttribute('aria-label', label);
     this.button.title = label;
     this.button.disabled = !this.busy && !this.input.value.trim();
     this.button.replaceChildren(icon(this.busy ? 'stop' : 'send'));
   }
+}
+
+/** Where what is about to be sent will go, always true for the chosen model and mode. */
+function hint(hybrid) {
+  const who = receiver();
+  if (who) return t(hybrid ? 'hintOutsideHybrid' : 'hintOutside', { who });
+  if (hybrid) return t('hintHybrid');
+  return staysHere() ? t('hintDocs') : '';
 }

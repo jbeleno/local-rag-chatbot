@@ -1,5 +1,5 @@
 import { ApiError, deleteDocument, listDocuments, uploadDocument } from './api.js';
-import { confirmDelete } from './confirm.js';
+import { confirm } from './confirm.js';
 import { byId, el, iconButton, replaceKeepingFocus } from './dom.js';
 import { errorText } from './errors.js';
 import { getHealthInfo } from './health.js';
@@ -128,10 +128,11 @@ export class DocumentList {
   }
 
   async remove(document) {
-    const accepted = await confirmDelete({
+    const accepted = await confirm({
       title: t('deleteDocumentTitle', { name: document.filename }),
       text: t('deleteDocumentText'),
       action: t('delete'),
+      isDangerous: true,
     });
     if (!accepted) return;
     try {

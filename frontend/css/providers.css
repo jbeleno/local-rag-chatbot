@@ -1,0 +1,89 @@
+.provider-dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -8px -8px 0 0;
+}
+
+.field {
+  margin-top: 16px;
+}
+
+.field label,
+.dialog .field-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-row .input,
+.field-row .field-value {
+  flex: 1 1 180px;
+}
+
+.dialog .field-value {
+  margin: 0;
+  color: var(--text);
+}
+
+.dialog .field-help {
+  font-size: 0.875rem;
+}
+
+.field-help a,
+.field-help .link {
+  margin-inline-start: 6px;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  text-overflow: ellipsis;
+}
+
+.dialog .provider-status {
+  min-height: 1.55em;
+  margin-top: 16px;
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+
+.dialog .provider-status[data-tone='error'] {
+  color: var(--text-error);
+}
+
+.provider-dialog .dialog-actions {
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .field-row .field-value {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .input {
+    height: 44px;
+  }
+}

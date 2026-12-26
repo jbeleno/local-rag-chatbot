@@ -132,9 +132,17 @@
   cursor: default;
 }
 
+.composer-foot {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+  margin-top: 4px;
+}
+
 .composer-hint {
-  min-height: 1.3em;
-  margin-top: 6px;
   color: var(--text-soft);
   font-size: 0.8125rem;
   line-height: 1.3;

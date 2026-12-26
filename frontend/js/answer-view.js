@@ -1,14 +1,14 @@
 import { announce } from './notify.js';
 import { el, iconButton } from './dom.js';
-import { errorText } from './errors.js';
-import { formatDate, t } from './i18n.js';
+import { errorText, needsSettings } from './errors.js';
+import { formatDate, formatNumber, t } from './i18n.js';
 import { renderMarkdown } from './markdown-view.js';
 
 const COPIED_MS = 1500;
 
 /** An answer in any of its moments: searching, reading, writing, done, stopped or error. */
 export class AnswerView {
-  constructor(answer, { onOpenSource, onRetry }) {
+  constructor(answer, { onOpenSource, onRetry, onSettings }) {
     this.answer = {
       phase: 'done',
       text: '',
@@ -21,6 +21,7 @@ export class AnswerView {
     };
     this.onOpenSource = onOpenSource;
     this.onRetry = onRetry;
+    this.onSettings = onSettings;
     this.body = el('div', { class: 'answer-body' });
     this.extra = el('div');
     this.element = el('article', { class: 'answer' }, this.body, this.extra);
@@ -55,9 +56,10 @@ export class AnswerView {
   }
 
   details() {
-    const { text, phase, error, found } = this.answer;
+    const { text, phase, error, found, usage } = this.answer;
     return [
       phase === 'stopped' ? el('p', { class: 'answer-status' }, t('stopped')) : null,
+      usage?.is_cut ? el('p', { class: 'note' }, t('cut')) : null,
       this.warning(),
       this.sourceList(t('sources'), this.answer.citations.map((c) => this.documentSource(c))),
       this.sourceList(t('webSources'), this.answer.web.map(webSource)),
@@ -111,13 +113,22 @@ export class AnswerView {
 
   errorNote(code) {
     const retry = el('button', { type: 'button', class: 'button', onclick: this.onRetry }, t('retry'));
-    return el('div', { class: 'note', 'data-tone': 'error', role: 'alert' }, errorText(code), el('br'), retry);
+    const props = { type: 'button', class: 'button', onclick: this.onSettings };
+    const settings = needsSettings(code) && el('button', props, t('openProviders'));
+    return el(
+      'div',
+      { class: 'note', 'data-tone': 'error', role: 'alert' },
+      errorText(code, this.answer.asked),
+      el('div', { class: 'note-actions' }, retry, settings),
+    );
   }
 
   foot() {
     // Over plain http from another device, the browser offers no clipboard
     const copy = navigator.clipboard && iconButton('copy', t('copy'), () => this.copy(copy));
-    return el('div', { class: 'answer-foot' }, copy, formatDate(this.answer.createdAt));
+    const { createdAt, answeredBy, usage } = this.answer;
+    const facts = [formatDate(createdAt), writtenBy(answeredBy), spent(usage)].filter(Boolean);
+    return el('div', { class: 'answer-foot' }, copy, el('p', {}, facts.join(' · ')));
   }
 
   async copy(button) {
@@ -132,6 +143,19 @@ export class AnswerView {
       announce(t('copyFailed'));
     }
   }
+}
+
+function writtenBy(responder) {
+  if (!responder) return '';
+  const where = [responder.name, responder.sends_to].filter(Boolean).join(', ');
+  return t('answeredBy', { model: responder.model, where });
+}
+
+function spent(usage) {
+  if (!usage || usage.output_tokens === null) return '';
+  const [read, written] = [usage.input_tokens ?? 0, usage.output_tokens].map(formatNumber);
+  const tokens = t('tokens', { read, written });
+  return usage.cost ? `${tokens} · ${t('cost', { credits: formatNumber(usage.cost) })}` : tokens;
 }
 
 const sourceName = (citation) => citation.filename ?? t('sourceDeleted');

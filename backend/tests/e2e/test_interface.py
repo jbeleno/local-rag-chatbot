@@ -5,32 +5,8 @@ import re
 
 from playwright.sync_api import expect
 
-LEASE = """# Contrato
-
-## Fianza
-
-La fianza es de dos mensualidades. Se devuelve en treinta días.
-
-## Mascotas
-
-Las mascotas necesitan permiso por escrito.
-"""
-QUESTION = "¿De cuánto es la fianza?"
-
-
-def upload(page, name: str = "contrato.md", text: str = LEASE) -> None:
-    files = [{"name": name, "mimeType": "", "buffer": text.encode()}]
-    page.set_input_files("#fileInput", files)
-
-
-def upload_ready(page, *args: str) -> None:
-    upload(page, *args)
-    expect(page.locator(".toast").last).to_contain_text("listo")
-
-
-def ask(page, question: str = QUESTION) -> None:
-    page.fill("#question", question)
-    page.keyboard.press("Enter")
+from app.answering.llm import ModelError
+from tests.e2e.steps import LEASE, QUESTION, ask, open_side, upload, upload_ready
 
 
 def test_a_citation_opens_the_document_at_its_sentence(page, model):
@@ -81,8 +57,7 @@ def test_the_chat_is_still_there_after_reloading(page, model):
     ask(page)
     expect(page.locator(".answer-foot")).to_be_visible()
     page.reload()
-    if page.locator("#sideOpen").is_visible():
-        page.click("#sideOpen")
+    open_side(page)
     page.locator("#chatList .row-main").click()
     expect(page.locator(".question")).to_have_text(QUESTION)
     expect(page.locator(".answer-body .cite")).to_have_text("1")
@@ -90,8 +65,7 @@ def test_the_chat_is_still_there_after_reloading(page, model):
 
 def test_deleting_a_document_asks_first(page):
     upload_ready(page)
-    if page.locator("#sideOpen").is_visible():
-        page.click("#sideOpen")
+    open_side(page)
     row = page.locator("#documentList .row")
     row.hover()
     row.get_by_role("button", name="Borrar contrato.md").click()
@@ -135,16 +109,15 @@ def test_a_server_that_is_gone_is_said_and_not_taken_for_an_empty_library(page):
 
 def test_a_model_that_is_not_running_is_explained_and_can_be_retried(page, model):
     upload_ready(page)
-    model.model_status = "unreachable"
+    model.error = ModelError("model_unreachable", "")
     page.reload()
     expect(page.locator("#banner")).to_contain_text("ollama serve")
-    model.model_status = "ready"
+    model.error = None
     expect(page.locator("#banner")).to_be_hidden()
 
 
 def test_the_language_changes_everything_on_screen(page):
-    if page.locator("#sideOpen").is_visible():
-        page.click("#sideOpen")
+    open_side(page)
     page.select_option("#languageSelect", "en")
     expect(page.locator(".welcome h2")).to_have_text("Ask your own documents")
     expect(page.locator("#documentList")).to_have_text("No documents yet.")

@@ -50,3 +50,6 @@ export function formatDate(iso) {
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
   return new Intl.DateTimeFormat(language, format).format(date);
 }
+
+export const formatNumber = (number) =>
+  new Intl.NumberFormat(language, { maximumFractionDigits: 6 }).format(number);

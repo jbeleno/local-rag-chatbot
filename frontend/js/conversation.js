@@ -2,6 +2,7 @@ import { ask, getMessages } from './api.js';
 import { AnswerView } from './answer-view.js';
 import { byId, el, replaceKeepingFocus } from './dom.js';
 import { onLanguage, t } from './i18n.js';
+import { getChoice, getChoiceInfo } from './model-choice.js';
 import { announce } from './notify.js';
 
 const NEAR_BOTTOM = 80;
@@ -16,11 +17,11 @@ const newSessionId = () => {
 
 /** The current chat: its messages, the answer in progress and how to stop it. */
 export class Conversation {
-  constructor({ renderWelcome, onOpenSource, onBusy, onSaved, onUnanswered }) {
+  constructor({ renderWelcome, canAsk, onOpenSource, onSettings, onBusy, onSaved, onUnanswered }) {
     this.thread = byId('thread');
     this.column = byId('messages');
     this.renderWelcome = renderWelcome;
-    this.handlers = { onOpenSource, onBusy, onSaved, onUnanswered };
+    this.handlers = { canAsk, onOpenSource, onSettings, onBusy, onSaved, onUnanswered };
     this.sessionId = newSessionId();
     this.views = [];
     this.stopping = null;
@@ -72,7 +73,10 @@ export class Conversation {
   async ask(question, mode) {
     if (this.isEmpty) this.clear();
     const bubble = this.addQuestion(question);
-    const view = this.addAnswer({ phase: 'searching', createdAt: new Date().toISOString() }, question, mode);
+    const choice = getChoice();
+    const asked = { name: getChoiceInfo()?.name, model: choice.model };
+    const start = { phase: 'searching', createdAt: new Date().toISOString(), asked };
+    const view = this.addAnswer(start, question, mode);
     this.scrollToEnd();
     const stopping = new AbortController();
     this.stopping = stopping;
@@ -80,7 +84,7 @@ export class Conversation {
     announce(t('searching'));
     const sessionId = this.sessionId;
     try {
-      await this.receive(view, ask(question, sessionId, mode, stopping.signal));
+      await this.receive(view, ask(question, { sessionId, mode, choice, signal: stopping.signal }));
       announce(t('answerReady'));
     } catch (error) {
       if (stopping.signal.aborted) this.endStopped(view, bubble, question);
@@ -99,7 +103,7 @@ export class Conversation {
       const follow = this.isNearEnd();
       if (event === 'sources') {
         const reading = data.relevant_chunks.map((chunk) => chunk.metadata.filename);
-        view.update({ phase: reading.length ? 'reading' : 'searching', reading });
+        view.update({ phase: reading.length ? 'reading' : 'searching', reading, answeredBy: data.answered_by });
       } else if (event === 'token') {
         view.update({ phase: 'writing', text: view.answer.text + data.text });
       } else {
@@ -132,7 +136,9 @@ export class Conversation {
   addAnswer(answer, question, mode = 'docs') {
     const view = new AnswerView(answer, {
       onOpenSource: this.handlers.onOpenSource,
-      onRetry: () => {
+      onSettings: this.handlers.onSettings,
+      onRetry: async () => {
+        if (!(await this.handlers.canAsk())) return;
         view.element.previousElementSibling?.remove();
         view.element.remove();
         this.views = this.views.filter((other) => other !== view);
@@ -164,6 +170,8 @@ function finishedAnswer(data) {
     web: data.web_results,
     unsupported: data.unsupported,
     found: data.found,
+    answeredBy: data.answered_by,
+    usage: data.usage,
     closest: hasSources ? [] : data.relevant_chunks.slice(0, 3).map(closestPassage),
   };
 }
@@ -177,6 +185,8 @@ function savedAnswer(message) {
     citations: message.citations,
     web: message.metadata?.web_results?.filter((result) => result.number) ?? [],
     unsupported: message.metadata?.unsupported ?? [],
+    answeredBy: message.metadata?.answered_by,
+    usage: message.metadata?.usage,
     createdAt: message.created_at,
   };
 }

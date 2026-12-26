@@ -12,8 +12,10 @@
     <link rel="stylesheet" href="css/sidebar.css" />
     <link rel="stylesheet" href="css/conversation.css" />
     <link rel="stylesheet" href="css/composer.css" />
+    <link rel="stylesheet" href="css/models.css" />
     <link rel="stylesheet" href="css/reader.css" />
     <link rel="stylesheet" href="css/dialog.css" />
+    <link rel="stylesheet" href="css/providers.css" />
     <script type="module" src="js/main.js"></script>
   </head>
   <body>
@@ -31,6 +33,10 @@
       </symbol>
       <symbol id="i-copy" viewBox="0 0 24 24">
         <path d="M9 9h11v11H9zM5 15H4V4h11v1" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" />
       </symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" /></symbol>
       <symbol id="i-theme" viewBox="0 0 24 24">
@@ -111,7 +117,13 @@
         <form class="composer" id="composer">
           <div class="composer-box">
             <label class="visually-hidden" for="question" data-i18n="questionLabel">Tu pregunta</label>
-            <textarea id="question" rows="1" maxlength="5000" enterkeyhint="send"></textarea>
+            <textarea
+              id="question"
+              rows="1"
+              maxlength="5000"
+              enterkeyhint="send"
+              aria-describedby="composerHint"
+            ></textarea>
             <div class="composer-row">
               <fieldset class="modes">
                 <legend class="visually-hidden" data-i18n="mode">Dónde buscar</legend>
@@ -129,7 +141,18 @@
               </button>
             </div>
           </div>
-          <p class="composer-hint" id="composerHint"></p>
+          <div class="composer-foot">
+            <button
+              class="model-button"
+              id="modelButton"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="modelMenu"
+            ></button>
+            <p class="composer-hint" id="composerHint"></p>
+            <div class="model-menu" id="modelMenu" role="menu" data-i18n-label="chooseModel" hidden></div>
+          </div>
         </form>
       </main>
 
@@ -151,11 +174,30 @@
 
     <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
       <h2 id="confirmTitle"></h2>
-      <p id="confirmText"></p>
+      <div id="confirmText"></div>
       <form class="dialog-actions" method="dialog">
         <button class="button" value="cancel" data-i18n="cancel">Cancelar</button>
         <button class="button button-danger" value="confirm" id="confirmButton"></button>
       </form>
+    </dialog>
+    <dialog class="dialog provider-dialog" id="providerDialog" aria-labelledby="providerTitle">
+      <div class="provider-head">
+        <h2 id="providerTitle" data-i18n="whoAnswers">Quién responde</h2>
+        <button class="icon-button" id="providerClose" type="button" data-i18n-label="close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p data-i18n="whoAnswersText"></p>
+      <div class="field">
+        <label for="providerSelect" data-i18n="provider">Proveedor</label>
+        <select class="input" id="providerSelect"></select>
+      </div>
+      <div id="providerBody"></div>
+      <p class="provider-status" id="providerStatus" role="status"></p>
+      <div class="dialog-actions">
+        <button class="button" id="providerTest" type="button" data-i18n="test">Probar</button>
+        <button class="button button-primary" id="providerUse" type="button" data-i18n="useModel">Usar este modelo</button>
+      </div>
     </dialog>
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <div class="visually-hidden" id="announcer" role="status" aria-live="polite"></div>

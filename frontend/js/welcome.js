@@ -1,6 +1,7 @@
 import { el } from './dom.js';
 import { getHealthInfo } from './health.js';
 import { t } from './i18n.js';
+import { receiver, staysHere } from './model-choice.js';
 
 /** What an empty chat shows: how to start, or what can be asked. */
 export function renderWelcome({ isLoaded, documents }, onPick) {
@@ -19,7 +20,7 @@ export function renderWelcome({ isLoaded, documents }, onPick) {
     'div',
     { class: 'welcome' },
     el('h2', {}, t('welcomeEmptyTitle')),
-    el('p', {}, t('welcomeEmptyText')),
+    el('p', {}, t('welcomeEmptyText'), ' ', privacy()),
     el(
       'div',
       { class: 'drop' },
@@ -27,4 +28,9 @@ export function renderWelcome({ isLoaded, documents }, onPick) {
       el('p', {}, t('dropText', { mb: getHealthInfo().max_upload_mb })),
     ),
   );
+}
+
+function privacy() {
+  if (staysHere()) return t('welcomeStays');
+  return receiver() ? t('welcomeLeaves') : '';
 }

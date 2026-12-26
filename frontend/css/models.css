@@ -1,0 +1,120 @@
+.model-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-small);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.model-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-button .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-soft);
+}
+
+.model-button:hover,
+.model-button[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+
+.model-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  width: min(400px, 100%);
+  max-height: min(60vh, 440px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+}
+
+.model-group {
+  padding: 8px 10px 4px;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.model-empty {
+  padding: 4px 10px 8px;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+
+.model-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-small);
+  text-align: start;
+}
+
+.model-item:hover,
+.model-item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.model-item:focus-visible {
+  outline-offset: -2px;
+}
+
+.model-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+
+.model-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-provider {
+  flex: none;
+  max-width: 45%;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+
+.model-more {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-small) var(--radius-small);
+}
+
+.link {
+  min-height: 32px;
+  padding: 0 4px;
+  color: inherit;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .model-button,
+  .model-item,
+  .link {
+    min-height: 44px;
+  }
+}

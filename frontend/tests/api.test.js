@@ -18,6 +18,9 @@ async function collect(events) {
   return seen;
 }
 
+const choice = { provider: 'ollama', model: '' };
+const askSomething = (chosen = choice) => ask('¿?', { sessionId: 's', mode: 'docs', choice: chosen });
+
 test('an error of the server keeps its code', async () => {
   answer('{"error":"model_missing","detail":"..."}', { status: 503 });
   await assert.rejects(listDocuments(), { code: 'model_missing' });
@@ -37,12 +40,29 @@ test('a server that is not there is offline', async () => {
 
 test('an answer that ends without its last event was interrupted', async () => {
   answer('event: token\ndata: {"text":"a"}\n\n');
-  await assert.rejects(collect(ask('¿?', 's', 'docs')), { code: 'interrupted' });
+  await assert.rejects(collect(askSomething()), { code: 'interrupted' });
   answer('event: token\ndata: {"text":"a"}\n\nevent: done\ndata: {}\n\n');
-  assert.deepEqual(await collect(ask('¿?', 's', 'docs')), ['token', 'done']);
+  assert.deepEqual(await collect(askSomething()), ['token', 'done']);
 });
 
 test('an error in the middle of the answer keeps its code', async () => {
   answer('event: error\ndata: {"error":"model_failed","detail":""}\n\n');
-  await assert.rejects(collect(ask('¿?', 's', 'docs')), { code: 'model_failed' });
+  await assert.rejects(collect(askSomething()), { code: 'model_failed' });
+});
+
+test('the question says who has to answer it', async () => {
+  const sent = [];
+  globalThis.fetch = async (path, { body }) => {
+    sent.push(JSON.parse(body));
+    return new Response('event: done\ndata: {}\n\n');
+  };
+  await collect(askSomething());
+  await collect(askSomething({ provider: 'deepseek', model: 'deepseek-flash' }));
+  assert.deepEqual(
+    sent.map(({ provider, model }) => [provider, model]),
+    [
+      ['ollama', undefined],
+      ['deepseek', 'deepseek-flash'],
+    ],
+  );
 });
