@@ -50,7 +50,7 @@ class Retriever:
         self._index = HybridIndex(store.load_segment)
 
     def search(self, question: str, previous_question: str | None = None) -> SearchResult:
-        self._index.sync(self._store.current_versions(self._signature))
+        self._index.sync(lambda: self._store.current_versions(self._signature))
         if not len(self._index):
             return SearchResult([], library_is_empty=True, is_relevant=False)
         query = standalone_question(question, previous_question)

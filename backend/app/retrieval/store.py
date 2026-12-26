@@ -42,16 +42,19 @@ class PassageStore:
         with self._database.session() as session:
             return [(version_id, at) for version_id, at in session.execute(query) if at]
 
-    def load_segment(self, version_id: int) -> Segment:
+    def load_segment(self, version_id: int) -> Segment | None:
+        """None if the version stopped answering before it could be read."""
         query = (
             select(Chunk.id, Chunk.section, Chunk.text, Chunk.embedding, Document.filename)
             .join(Chunk.version)
             .join(DocumentVersion.document)
-            .where(Chunk.version_id == version_id)
+            .where(Chunk.version_id == version_id, DocumentVersion.is_current)
             .order_by(Chunk.ordinal)
         )
         with self._database.session() as session:
             rows = session.execute(query).all()
+        if not rows:
+            return None
         return Segment.build(
             [row.id for row in rows],
             [in_context(row.filename, row.section, row.text) for row in rows],

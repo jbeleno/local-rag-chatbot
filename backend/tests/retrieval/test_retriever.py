@@ -73,12 +73,46 @@ def test_words_find_what_the_vectors_miss():
     texts = [f"código E-{i}" for i in range(50)]
     same = np.ones((50, 4), dtype=np.float32) / 2
     index = HybridIndex(lambda _: Segment.build(range(50), texts, same))
-    index.sync([(1, None)])
+    index.sync(lambda: [(1, None)])
     assert 37 in [c.chunk_id for c in index.search(same[0], "¿qué es E-37?", 12)]
 
 
 def test_documents_without_text_do_not_break_the_index():
     empty = Segment.build([], [], np.empty((0, 4), dtype=np.float32))
     index = HybridIndex(lambda _: empty)
-    index.sync([(1, None)])
+    index.sync(lambda: [(1, None)])
     assert index.search(np.ones(4, dtype=np.float32), "algo", 5) == []
+
+
+def test_a_document_without_chunks_does_not_break_the_others():
+    full = Segment.build([7], ["la fianza"], np.ones((1, 4), dtype=np.float32) / 2)
+    empty = Segment.build([], [], np.array([], dtype=np.float32))
+    index = HybridIndex({1: empty, 2: full}.get)
+    index.sync(lambda: [(1, None), (2, None)])
+    found = index.search(np.ones(4, dtype=np.float32) / 2, "fianza", 5)
+    assert [c.chunk_id for c in found] == [7]
+
+
+@pytest.mark.parametrize("change", ["deleted", "replaced"])
+def test_a_document_that_changes_while_the_index_loads(
+    services, add, retriever, monkeypatch, change
+):
+    """The versions are listed first and read afterwards: in between, they may no longer be."""
+    add("garaje.md", "El garaje cuesta diez euros.")
+    document = add("piso.md", "La fianza son dos meses.")
+    load, changes = retriever._index._load_segment, iter([True])
+
+    def change_then_load(version_id):
+        if next(changes, False):
+            if change == "deleted":
+                services.library.delete(document.id)
+            else:
+                add("piso.md", "La fianza son tres meses.")
+        return load(version_id)
+
+    monkeypatch.setattr(retriever._index, "_load_segment", change_then_load)
+    texts = [p.text for p in retriever.search("¿cuánto es la fianza?").passages]
+    expected = {"El garaje cuesta diez euros."}
+    if change == "replaced":
+        expected.add("La fianza son tres meses.")
+    assert set(texts) == expected

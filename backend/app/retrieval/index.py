@@ -14,6 +14,7 @@ from app.retrieval.language import terms
 _K1 = 1.2
 _B = 0.75
 _EXACT_PLACES = 3
+_SYNC_ATTEMPTS = 3
 
 # A version and the moment it was indexed: indexing it again makes a different segment
 SegmentKey = tuple[int, datetime]
@@ -66,7 +67,7 @@ class _Snapshot:
 class HybridIndex:
     """Mirrors the current versions stored in the database, which is the only source of truth."""
 
-    def __init__(self, load_segment: Callable[[int], Segment]):
+    def __init__(self, load_segment: Callable[[int], Segment | None]):
         self._load_segment = load_segment
         self._lock = threading.Lock()
         self._snapshot = _Snapshot()
@@ -74,19 +75,21 @@ class HybridIndex:
     def __len__(self) -> int:
         return len(self._snapshot.chunk_ids)
 
-    def sync(self, current: Iterable[SegmentKey]) -> None:
+    def sync(self, current: Callable[[], Iterable[SegmentKey]]) -> None:
         """Load what is missing and drop what is no longer current."""
-        wanted = set(current)
+        if set(current()) == self._snapshot.segments.keys():
+            return
         with self._lock:
-            known = self._snapshot.segments
-            if wanted == known.keys():
-                return
-            self._snapshot = _build_snapshot(
-                {
-                    key: known[key] if key in known else self._load_segment(key[0])
-                    for key in sorted(wanted)
-                }
-            )
+            # A version replaced while it was being loaded has no segment: the list is read again
+            for _ in range(_SYNC_ATTEMPTS):
+                known = self._snapshot.segments
+                wanted = set(current())
+                if wanted == known.keys():
+                    return
+                found = {key: known.get(key) or self._load_segment(key[0]) for key in wanted}
+                self._snapshot = _build_snapshot(
+                    {key: segment for key in sorted(found) if (segment := found[key]) is not None}
+                )
 
     def search(self, query_vector: np.ndarray, query: str, limit: int) -> list[Candidate]:
         snapshot = self._snapshot
@@ -117,7 +120,7 @@ def _build_snapshot(segments: dict[SegmentKey, Segment]) -> _Snapshot:
     parts = list(segments.values())
     ends = np.cumsum([len(s.chunk_ids) for s in parts]).tolist()
     starts = [0, *ends[:-1]]
-    vectors = np.concatenate([s.vectors for s in parts])
+    vectors = np.concatenate([s.vectors for s in parts if len(s.chunk_ids)])
     return _Snapshot(
         # Each segment keeps a view of the joined matrix instead of its own copy
         segments={
