@@ -47,6 +47,19 @@ def test_only_the_pages_carry_the_content_policy(client):
     assert "content-security-policy" not in client.get("/docs").headers
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_an_image_of_another_website_is_rejected(client, site):
+    headers = {"Sec-Fetch-Site": site}
+    assert client.get("/api/chat/sessions", headers=headers).status_code == 403
+    assert client.get("/", headers=headers).status_code == 200
+
+
+def test_a_rejected_request_does_not_repeat_what_was_sent(client):
+    response = client.post("/api/chat/query", json={"query": ["secreto"]})
+    assert response.status_code == 422
+    assert "secreto" not in response.text
+
+
 @pytest.mark.parametrize("declared", [True, False], ids=["content-length", "chunked"])
 def test_an_oversized_request_is_cut_before_it_is_read_whole(client, declared):
     def body():

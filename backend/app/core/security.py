@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+_OTHER_SITES = ("cross-site", "same-site")
 _HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -38,7 +39,7 @@ class SameSiteOnly:
             await self._app(scope, receive, send)
             return
         headers = Headers(scope=scope)
-        if (reason := self._rejection(scope["method"], headers)) is not None:
+        if (reason := self._rejection(scope["method"], scope["path"], headers)) is not None:
             response = JSONResponse({"error": "forbidden", "detail": reason}, status_code=403)
             await response(scope, receive, send)
             return
@@ -55,12 +56,16 @@ class SameSiteOnly:
 
         await self._app(scope, receive, send_with_headers)
 
-    def _rejection(self, method: str, headers: Headers) -> str | None:
+    def _rejection(self, method: str, path: str, headers: Headers) -> str | None:
         host = headers.get("host", "")
         if "*" not in self._allowed_hosts and _hostname(host) not in self._allowed_hosts:
             return "Unknown host. Add it to ALLOWED_HOSTS to open the app under this name"
         origin = headers.get("origin")
-        if method not in _SAFE_METHODS and origin and urlsplit(origin).netloc != host:
+        is_foreign = bool(origin) and urlsplit(origin or "").netloc != host
+        if method not in _SAFE_METHODS and is_foreign:
+            return "Requests from other websites are not accepted"
+        # An image or a link of another website sends no Origin, but the browser says it here
+        if path.startswith("/api/") and headers.get("sec-fetch-site") in _OTHER_SITES:
             return "Requests from other websites are not accepted"
         return None
 
