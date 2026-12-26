@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -36,13 +36,45 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run ruff check .
-      - name: Tests (memoria en SQLite)
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - name: Tests (SQLite)
         run: uv run pytest
-      - name: Tests (memoria en PostgreSQL)
+      - name: Tests (PostgreSQL)
         run: uv run pytest --no-cov
         env:
           TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
-      - name: Sintaxis del frontend
-        run: |
-          node --check ../frontend/script.js
-          node --check ../frontend/js/i18n.js
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test ../frontend
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked --group e2e
+      - run: uv run playwright install --with-deps chromium
+      - name: Tests de navegador
+        run: uv run pytest --no-cov tests/e2e
+
+  search:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: models-${{ hashFiles('backend/app/retrieval/models.py') }}
+      - run: uv sync --locked
+      - name: Calidad de la búsqueda
+        run: uv run python -m evals search --min-mrr 0.85
