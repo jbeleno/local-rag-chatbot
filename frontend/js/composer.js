@@ -10,6 +10,7 @@ export class Composer {
     this.button = byId('sendButton');
     this.hint = byId('composerHint');
     this.busy = false;
+    this.isChecking = false;
 
     this.form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -18,8 +19,12 @@ export class Composer {
         return;
       }
       const question = this.input.value.trim();
+      if (!question || this.isChecking) return;
       // The question stays in the box until it is certain that it can be sent
-      if (!question || !(await canAsk())) return;
+      this.isChecking = true;
+      const isReady = await canAsk();
+      this.isChecking = false;
+      if (!isReady) return;
       this.input.value = '';
       this.render();
       onAsk(question, this.mode);

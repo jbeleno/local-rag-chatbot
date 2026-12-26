@@ -2,7 +2,7 @@ import { ask, getMessages } from './api.js';
 import { AnswerView } from './answer-view.js';
 import { byId, el, replaceKeepingFocus } from './dom.js';
 import { onLanguage, t } from './i18n.js';
-import { getChoice, getChoiceInfo } from './model-choice.js';
+import { getChoice, getChoiceInfo, refreshChoice } from './model-choice.js';
 import { announce } from './notify.js';
 
 const NEAR_BOTTOM = 80;
@@ -138,6 +138,8 @@ export class Conversation {
       onOpenSource: this.handlers.onOpenSource,
       onSettings: this.handlers.onSettings,
       onRetry: async () => {
+        // What failed may be fixed now, or the permission withdrawn in another window
+        await refreshChoice();
         if (!(await this.handlers.canAsk())) return;
         view.element.previousElementSibling?.remove();
         view.element.remove();

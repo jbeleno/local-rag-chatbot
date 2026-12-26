@@ -27,6 +27,7 @@ def use_deepseek(page) -> None:
     page.keyboard.press("Enter")
     expect(page.locator("#providerBody")).to_contain_text("Guardada, termina en 1234")
     page.click("#providerUse")
+    expect(page.locator("#providerDialog")).to_be_hidden()
 
 
 def test_another_local_model_is_two_touches_away(page, model):
@@ -97,6 +98,22 @@ def test_an_error_of_the_provider_is_explained_and_keeps_the_question(page, mode
     page.get_by_role("menuitemradio", name="qwen2.5:7b Ollama").click()
     note.get_by_role("button", name="Reintentar").click()
     expect(page.locator(".answer-foot")).to_contain_text("qwen2.5:7b (Ollama)")
+
+
+def test_a_permission_withdrawn_elsewhere_is_asked_again(page, model):
+    upload_ready(page)
+    use_deepseek(page)
+    ask(page)
+    page.click("#confirmButton")
+    expect(page.locator(".answer-foot")).to_have_count(1)
+    page.evaluate("fetch('/api/providers/deepseek/consent', { method: 'DELETE' })")
+    ask(page, "¿Y cuándo se devuelve la fianza?")
+    note = page.locator(".note[data-tone=error]")
+    expect(note).to_contain_text("Falta que aceptes")
+    assert len(model.calls) == 1
+    note.get_by_role("button", name="Reintentar").click()
+    page.click("#confirmButton")
+    expect(page.locator(".answer-foot")).to_have_count(2)
 
 
 def test_an_answer_that_does_not_fit_says_so(page, model):
