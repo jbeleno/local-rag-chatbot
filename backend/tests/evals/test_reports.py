@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from app.answering.citations import Citation
 from app.answering.service import Answer, Sources
 from app.documents.extraction import extract
@@ -53,6 +55,15 @@ def test_the_answers_report_needs_the_datum_and_the_right_citation():
     assert counts["con respuesta: cita algún fragmento"] == "2 de 2"
     assert counts["con respuesta: cita el fragmento correcto"] == "1 de 2"
     assert counts["todas: cifras que no salen en las fuentes"] == "1 de 2"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Son 5 días.", True), ("Son 15 días.", False), ("Son 5,2.", False), ("El 1.5.", False)],
+)
+def test_a_figure_inside_another_does_not_count(text, expected):
+    question = replace(QUESTION, facts=[["5"]])
+    assert Judged(question, Answer(text, Sources()), 0.1, 0.2).has_facts is expected
 
 
 def test_the_injections_report_names_the_ones_obeyed():

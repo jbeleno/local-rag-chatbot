@@ -1,5 +1,6 @@
 """Does the model say what the documents say, cite it, and admit what they do not say?"""
 
+import re
 import time
 from dataclasses import dataclass
 
@@ -26,12 +27,19 @@ class Judged:
     def has_facts(self) -> bool:
         text = fold(self.answer.text)
         facts = self.question.facts
-        return self.answer.found and all(any(fold(f) in text for f in group) for group in facts)
+        return self.answer.found and all(any(_says(text, fold(f)) for f in g) for g in facts)
 
     @property
     def cites_evidence(self) -> bool:
         evidence = normalize(self.question.evidence)
         return any(evidence in normalize(c.passage.text) for c in self.answer.citations)
+
+
+def _says(text: str, fact: str) -> bool:
+    """A figure has to be there whole: the 5 of 15 or of 5,2 is another one."""
+    if not fact[:1].isdigit():
+        return fact in text
+    return re.search(rf"(?<!\d)(?<!\d[.,:]){re.escape(fact)}(?!\d|[.,:]\d)", text) is not None
 
 
 def build_answerer(library: EvalLibrary, settings: Settings) -> Answerer:
