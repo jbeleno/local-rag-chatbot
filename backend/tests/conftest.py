@@ -4,6 +4,7 @@ import os
 import zlib
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,9 @@ from app.documents.library import DocumentSummary
 from app.main import create_app
 from app.retrieval.language import terms
 from app.services import Models, Services
+
+# Browser tests need the "e2e" dependency group
+collect_ignore = [] if find_spec("playwright") else ["e2e"]
 
 
 class FakeEmbedder:

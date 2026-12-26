@@ -32,6 +32,8 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
 ]
+# Browser tests: uv run --group e2e playwright install chromium
+e2e = ["playwright>=1.55"]
 
 [tool.uv]
 package = false
