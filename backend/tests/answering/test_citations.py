@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.answering.citations import best_quote, cite, unsupported_figures
+from app.answering.citations import best_quote, cite
 
 SOURCES = [
     "La garantía cubre 36 meses. No incluye golpes ni humedad.",
@@ -51,8 +51,3 @@ def test_the_quote_takes_two_sentences_when_the_claim_needs_both():
     text = f"- E-11: no hay señal.\n- {wanted}\n- E-42: otro."
     start, end = best_quote("El error E-17 es una clave corta: escribe una más larga en Red", text)
     assert text[start:end] == wanted
-
-
-def test_figures_that_no_source_contains_are_reported():
-    answer = "Cubre 36 meses [1], cuesta 1560 euros y pesa 12,5 kg. Error E-99."
-    assert unsupported_figures(answer, SOURCES) == ["12.5", "e-99"]

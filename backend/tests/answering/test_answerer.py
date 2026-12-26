@@ -42,10 +42,32 @@ def test_when_the_model_does_not_find_it_there_are_no_citations(services, add, m
     assert answer.citations == []
 
 
+@pytest.mark.parametrize(
+    ("reply", "found", "cited"),
+    [
+        ("No está en tus documentos. Sin embargo, la fianza son dos meses.", True, True),
+        ("No está en tus documentos. Pregunta en la oficina.", False, False),
+        ("Hablan de la fianza y del contrato. No está en tus documentos.", False, False),
+    ],
+)
+def test_not_found_is_decided_by_the_whole_answer(services, add, model, reply, found, cited):
+    add("piso.md", "La fianza son dos meses.")
+    model.reply = reply
+    answer = ask(services, "¿Cuánto es la fianza?")
+    assert (answer.found, bool(answer.citations)) == (found, cited)
+
+
 def test_an_invented_figure_is_reported(services, add, model):
     add("piso.md", "La fianza son 2 meses.")
     model.reply = "La fianza son 2 meses, 1.560 euros."
     assert ask(services, "¿Cuánto es la fianza?").unsupported == ["1560"]
+
+
+def test_a_figure_that_only_the_question_says_is_reported(services, add, model):
+    """Otherwise a false premise that the model accepts would look checked."""
+    add("piso.md", "La fianza son dos meses.")
+    model.reply = "Sí, la fianza son 5 meses."
+    assert ask(services, "¿La fianza son 5 meses?").unsupported == ["5"]
 
 
 def test_the_history_travels_as_turns_and_completes_a_follow_up(services, add, model):

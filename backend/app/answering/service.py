@@ -5,7 +5,8 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
-from app.answering.citations import Citation, best_quote, cite, unsupported_figures
+from app.answering.citations import Citation, best_quote, cite, split_sentences
+from app.answering.figures import unsupported_figures
 from app.answering.llm import LanguageModel, Turn
 from app.answering.prompts import TEXTS, build_turns, says_not_found
 from app.answering.web_search import WebResult, WebSearch
@@ -67,7 +68,7 @@ class Answerer:
         async for part in self._model.stream(turns):
             written.append(part)
             yield part
-        yield check("".join(written), question, sources)
+        yield check("".join(written), sources)
 
     async def ask(self, question: str, history: Sequence[Turn] = (), mode: Mode = "docs") -> Answer:
         async for event in self.stream(question, history, mode):
@@ -79,21 +80,27 @@ class Answerer:
         return await self._web.search(question) if self._web else []
 
 
-def check(written: str, question: str, sources: Sources) -> Answer:
-    if says_not_found(written):
-        return Answer(written.strip(), sources, found=False)
+def check(written: str, sources: Sources) -> Answer:
     passages = sources.passages
     read = [p.in_context for p in passages]
     read += [f"{r.title} {r.snippet}" for r in sources.web_results]
+    if _gives_up(written, read):
+        return Answer(written.strip(), sources, found=False)
     text, claims = cite(written, read)
     citations = [
         Citation(number, passage, *best_quote(claims[number], passage.text))
         for number, passage in enumerate(passages, start=1)
         if number in claims
     ]
-    return Answer(
-        text, sources, citations, unsupported=unsupported_figures(written, [question, *read])
-    )
+    return Answer(text, sources, citations, unsupported=unsupported_figures(written, read))
+
+
+def _gives_up(written: str, read: Sequence[str]) -> bool:
+    """The agreed sentence closes the answer, or opens it and nothing after it has a source."""
+    sentences = [written[start:end] for start, end in split_sentences(written)]
+    if not sentences or says_not_found(sentences[-1]):
+        return bool(sentences)
+    return says_not_found(sentences[0]) and not cite(" ".join(sentences[1:]), read)[1]
 
 
 def _language_of(text: str | None) -> Language:

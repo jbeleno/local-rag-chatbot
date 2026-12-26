@@ -1,17 +1,16 @@
-"""Tie the answer to its sources: which passage backs each sentence, and what none of them says."""
+"""Tie the answer to its sources: which passage backs each sentence."""
 
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from app.retrieval.language import fold, terms
+from app.retrieval.language import terms
 from app.retrieval.store import Passage
 
 _MARK = re.compile(r"\s*\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'»”)*]*\s+|\s*\n+\s*|$")
 _LIST_MARKER = re.compile(r"\s*(?:\d{1,3}[.)]|[-*•])(?:\s+|$)")
-_FIGURE = re.compile(r"[a-z]*-?\d+(?:[.,:/-]\d+)*")
 
 # Share of the words of a sentence that a passage must contain to back it
 _MIN_SUPPORT = 0.5
@@ -34,7 +33,7 @@ def cite(answer: str, sources: Sequence[str]) -> tuple[str, dict[int, str]]:
     The marks come from comparing texts, not from the model: small models forget them
     or point at the wrong source.
     """
-    plain = _MARK.sub("", answer).strip()
+    plain = without_marks(answer).strip()
     vocabularies = [set(terms(source)) for source in sources]
     ranges = split_sentences(plain)
     backing = [_best_source(plain[start:end], vocabularies) for start, end in ranges]
@@ -53,6 +52,10 @@ def cite(answer: str, sources: Sequence[str]) -> tuple[str, dict[int, str]]:
         pieces += [plain[position:start], sentence]
         position = end
     return "".join(pieces) + plain[position:], dict(sorted(claims.items()))
+
+
+def without_marks(answer: str) -> str:
+    return _MARK.sub("", answer)
 
 
 def _best_source(sentence: str, vocabularies: Sequence[set[str]]) -> int | None:
@@ -94,19 +97,3 @@ def split_sentences(text: str) -> list[tuple[int, int]]:
             ranges.append((start, end.start()))
         start = end.end()
     return ranges
-
-
-def unsupported_figures(answer: str, sources: Sequence[str]) -> list[str]:
-    """Figures and codes that no source contains: the first sign of an invention."""
-    known = {figure for text in sources for figure in _figures(text)}
-    written = _figures(_MARK.sub("", answer))
-    return [figure for figure in dict.fromkeys(written) if figure not in known]
-
-
-def _figures(text: str) -> list[str]:
-    return [_canonical(figure) for figure in _FIGURE.findall(fold(text))]
-
-
-def _canonical(figure: str) -> str:
-    """``1.560`` and ``1560`` are the same amount, and so are ``0,26`` and ``0.26``."""
-    return re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", figure).replace(",", ".").strip("-")
