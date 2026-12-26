@@ -62,7 +62,7 @@ known-third-party = ["alembic"]
 
 [tool.mypy]
 strict = true
-files = ["app"]
+files = ["app", "evals"]
 
 [[tool.mypy.overrides]]
 module = ["snowballstemmer.*", "onnxruntime.*", "docx.*"]
