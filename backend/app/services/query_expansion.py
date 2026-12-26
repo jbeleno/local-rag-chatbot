@@ -3,7 +3,7 @@ Servicio para expansión y reescritura de queries para mejorar la recuperación.
 """
 import logging
 import re
-from typing import List, Set
+from typing import List
 
 try:
     import spacy
@@ -12,7 +12,6 @@ except ImportError:
     SPACY_AVAILABLE = False
     spacy = None
 
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 

@@ -3,7 +3,8 @@ Servicio de búsqueda web usando DuckDuckGo.
 """
 import logging
 import re
-from typing import List, Dict
+from typing import Dict, List
+
 from ddgs import DDGS
 
 from app.core.config import settings

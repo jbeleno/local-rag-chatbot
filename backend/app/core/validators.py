@@ -3,8 +3,6 @@ Custom validators for Pydantic.
 """
 import re
 from pathlib import Path
-from typing import Any
-from pydantic import field_validator, ValidationError
 
 # Try to import magic (optional, for file content validation)
 try:
@@ -112,7 +110,7 @@ def validate_file_content(file_content: bytes, filename: str) -> bytes:
                             f"File content does not match extension. "
                             f"Expected: {extension}, Detected: {detected_mime}"
                         )
-            except Exception as e:
+            except Exception:
                 # If there's an error in detection, continue (not critical)
                 # Extension validation is sufficient
                 pass

@@ -3,7 +3,9 @@ Pydantic models for API data validation.
 """
 from datetime import datetime
 from typing import List, Optional
+
 from pydantic import BaseModel, Field, field_validator
+
 from app.core.validators import validate_query_text, validate_session_id
 
 

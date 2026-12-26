@@ -1,32 +1,35 @@
 """
 API endpoints for the RAG chatbot.
 """
-import os
 import logging
-from typing import List
-from fastapi import APIRouter, UploadFile, File, HTTPException, status
-from fastapi.responses import JSONResponse
+import os
+from datetime import datetime
 
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile, status
+
+from app.core.config import settings
+from app.core.dependencies import DocumentProcessorDep, RAGServiceDep
+from app.core.validators import (
+    sanitize_filename,
+    validate_file_content,
+    validate_file_extension,
+    validate_file_size,
+)
 from app.models.schemas import (
+    ChunkInfo,
+    DeleteDocumentResponse,
+    DocumentInfo,
+    DocumentListResponse,
     DocumentUploadResponse,
-    QueryRequest,
-    QueryResponse,
+    ErrorResponse,
     QueryDocsResponse,
     QueryHybridResponse,
-    DocumentListResponse,
-    DocumentInfo,
-    DeleteDocumentResponse,
-    ErrorResponse,
-    ChunkInfo,
-    WebResultInfo
+    QueryRequest,
+    QueryResponse,
+    WebResultInfo,
 )
 from app.services.document_processor import DocumentProcessor
 from app.services.rag_service import RAGService
-from app.core.config import settings
-from app.core.dependencies import RAGServiceDep, DocumentProcessorDep
-from app.core.validators import validate_file_extension, validate_file_size, validate_file_content, sanitize_filename
-from fastapi import BackgroundTasks
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +69,7 @@ async def upload_document(
         
         # Validate extension
         try:
-            file_extension = validate_file_extension(safe_filename)
+            validate_file_extension(safe_filename)
         except ValueError as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

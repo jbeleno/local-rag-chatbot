@@ -2,23 +2,23 @@
 Chat endpoints with memory and integrated RAG.
 """
 import logging
-from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import JSONResponse
 
+from fastapi import APIRouter, HTTPException, status
+
+from app.core.dependencies import ChatServiceDep
 from app.models.schemas import (
     ChatMessageRequest,
     ChatMessageResponse,
-    ConversationHistoryResponse,
+    ChunkInfo,
     ClearConversationResponse,
-    SessionListResponse,
-    SessionInfo,
+    ConversationHistoryResponse,
     ErrorResponse,
     MessageHistory,
-    ChunkInfo,
-    WebResultInfo
+    SessionInfo,
+    SessionListResponse,
+    WebResultInfo,
 )
 from app.services.chat_service import ChatService
-from app.core.dependencies import ChatServiceDep
 
 logger = logging.getLogger(__name__)
 
