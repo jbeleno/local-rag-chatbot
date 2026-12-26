@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - name: Tests (memoria en SQLite)
+        run: uv run pytest
+      - name: Tests (memoria en PostgreSQL)
+        run: uv run pytest --no-cov
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+      - name: Sintaxis del frontend
+        run: |
+          node --check ../frontend/script.js
+          node --check ../frontend/js/i18n.js
