@@ -310,6 +310,10 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+function escapeAttr(text) {
+    return escapeHtml(text).replace(/"/g, '&quot;');
+}
+
 function getCurrentTime() {
     const now = new Date();
     return now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
@@ -370,7 +374,7 @@ function renderDocumentsList() {
             <div class="document-item">
                 <span class="document-icon">${icon}</span>
                 <div class="document-info">
-                    <div class="document-name" title="${doc.filename}">${doc.filename}</div>
+                    <div class="document-name" title="${escapeAttr(doc.filename)}">${escapeHtml(doc.filename)}</div>
                     <div class="document-meta">${date}</div>
                 </div>
                 <button class="document-delete" onclick="deleteDocument('${doc.document_id}')" title="Eliminar">
@@ -521,7 +525,7 @@ function updateSourcesPanel(data) {
                 <div class="source-list">
                     ${docSources.map(doc => `
                         <div class="source-item">
-                            <div class="source-item-doc">${doc.filename}</div>
+                            <div class="source-item-doc">${escapeHtml(doc.filename)}</div>
                             <div class="source-item-meta">ID: ${doc.document_id.substring(0, 8)}...</div>
                         </div>
                     `).join('')}
@@ -543,11 +547,11 @@ function updateSourcesPanel(data) {
                         const title = webResult ? webResult.title : url;
                         return `
                             <div class="source-item">
-                                <a href="${url}" target="_blank" rel="noopener noreferrer">
-                                    ${title || url}
+                                <a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer">
+                                    ${escapeHtml(title || url)}
                                 </a>
                                 ${webResult && webResult.snippet ? `
-                                    <div class="source-item-meta">${webResult.snippet.substring(0, 100)}...</div>
+                                    <div class="source-item-meta">${escapeHtml(webResult.snippet.substring(0, 100))}...</div>
                                 ` : ''}
                             </div>
                         `;
